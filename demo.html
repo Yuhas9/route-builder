@@ -1493,9 +1493,10 @@ document.addEventListener('visibilitychange',()=>{
 const playback = document.createElement('section');
 playback.id = 'rdPlayback';
 playback.setAttribute('aria-label', 'GPX demo playback');
-playback.innerHTML = '<button type="button">Play GPX Demo</button><button type="button" disabled>Reset Demo</button><span role="status"></span>';
+playback.innerHTML = '<button type="button">Play GPX Demo</button><button type="button" disabled>Reset Demo</button><label>Speed <select><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label><span role="status"></span>';
 root.querySelector('.rdHead').after(playback);
-const [playDemo, resetDemo, demoStatus] = playback.children;
+const [playDemo, resetDemo, speedControl, demoStatus] = playback.children;
+const demoSpeed = speedControl.querySelector('select');
 let demoRun = null;
 let demoTruck = null;
 let demoFrame = 0;
@@ -1570,7 +1571,7 @@ function demoApproach() {
 function demoTick(now) {
   const run = demoRun;
   if (!run?.playing || !dm) return;
-  run.elapsed += run.lastFrame === null ? 0 : Math.min(100, now - run.lastFrame);
+  run.elapsed += run.lastFrame === null ? 0 : Math.min(100, now - run.lastFrame) * Number(demoSpeed.value);
   run.lastFrame = now;
   const fraction = Math.min(1, run.elapsed / run.duration);
   const stop = run.queue[run.next];
@@ -2269,7 +2270,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 <style>#rb24Cancel[hidden]{display:none!important}#rb24Cancel{width:100%;margin-top:6px}#rb24Active{margin:5px 0}#rb24Result{margin:6px 0}</style><style>
 #rdPlayback{display:flex;flex:none;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid #62778b}
-#rdPlayback button{min-height:36px}
+#rdPlayback button,#rdPlayback select{min-height:36px}
+#rdPlayback label{white-space:nowrap}
 #rdPlayback span{flex:1 1 160px;font-size:12px}
 #rdPlayback.rd-playing-demo~.rdBody .rdPin{pointer-events:none!important}
 #rdPlayback.rd-playing-demo~.rdFoot :is(#rdComplete,#rdNotOut,#rdBlocked,#rdSkip,#rdPrev,#rdNext,#rdUndo),
