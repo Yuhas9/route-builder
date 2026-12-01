@@ -1490,7 +1490,168 @@ document.addEventListener('visibilitychange',()=>{
     keepScreenAwake();
   }
 });
-function choose(i,pan){cancelAutoComplete();preview=null;if(!pan)pauseInspection();else{inspectingStop=false;lastViewKey='';}selected=Math.max(0,Math.min(stops.length-1,i));render();reveal();if(pan)focus()}function mark(state){if(!stops[selected])return;cancelAutoComplete();preview=null;inspectingStop=false;lastViewKey='';filter='all';el('rdSearch').value='';history.push({i:selected,old:states[selected],served:served.slice()});states[selected]=state;if(!served.includes(selected))served.push(selected);let order=displayOrder(),pos=order.indexOf(selected),next=order.slice(pos+1).find(i=>states[i]==='Pending');if(next===undefined)next=order.find(i=>states[i]==='Pending');if(next!==undefined)selected=next;render();reveal();focus()}function stopGps(){setAutoCheck(false);if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;follow=false;navFix=null;navLast=null;navUpdate();el('rdGps').textContent='GPS';if(gpsMarker){gpsMarker.remove();gpsMarker=null}if(gpsCircle){gpsCircle.remove();gpsCircle=null}el('rdGpsStatus').textContent='GPS off • Use controls only when safely stopped.'}function close(){stopGps();cancelAnimationFrame(rotationFrame);if(dm){dm.remove();dm=null;base=null}root.hidden=true;document.body.style.overflow=oldOverflow;try{map.invalidateSize()}catch(e){}}let oldOverflow='';function open(){if(current().rbPathStale&&!confirm('The stop order needs review. Directions will follow the saved GPX only for reliably matched stops; uncertain or backward legs will not generate directions. Continue?'))return;if(!window.L)return alert('Map is not ready.');route=JSON.parse(JSON.stringify(current()));route.rbDriverRecordedGeometry=Array.isArray(route.rbRecordedPoints)&&route.points.length===route.rbRecordedPoints.length&&route.points.every((p,i)=>p[0]===route.rbRecordedPoints[i][0]&&p[1]===route.rbRecordedPoints[i][1]);navOn=false;manual=false;manualIndex=0;manualNote="";navBuild();manualPrepare();stops=route.stops.filter(s=>s.serviceState!=='excluded'&&s.serviceState!=='candidate');if(!stops.length)return alert('Add or confirm service stops before running this route.');if(route.stops.some(s=>s.serviceState==='candidate')&&!confirm('Unconfirmed candidate stops will be omitted. Continue?'))return;const signature=JSON.stringify([route.points,stops.map(s=>[s.id,s.address,s.lat,s.lon,s.pickupMode,s.bothSidesSinglePass])]);let hash=2166136261;for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619);key='rb_driver_v1_'+route.id+'_'+(hash>>>0);states=stops.map(()=> 'Pending');selected=0;history=[];served=[];orderMode='default';if(!demo)try{const p=JSON.parse(localStorage.getItem(key)||'null');if(p&&p.states.length===stops.length&&p.states.every(x=>Object.hasOwn(colors,x))){states=p.states;served=Array.isArray(p.served)?[...new Set(p.served.filter(i=>Number.isInteger(i)&&i>=0&&i<stops.length&&states[i]!=='Pending'))]:[];orderMode=p.orderMode==='actual'?'actual':'default';history=Array.isArray(p.history)?p.history.filter(h=>Number.isInteger(h.i)&&h.i>=0&&h.i<stops.length&&Object.hasOwn(colors,h.old)&&Array.isArray(h.served)):[];selected=Math.max(0,Math.min(stops.length-1,Number(p.selected)||0))}}catch(e){}filter='all';el('rdSearch').value='';el('rdName').textContent='Route Builder · '+route.name+(demo?' · DEMO':'');preview=null;sheet(false);root.classList.toggle('rd-phone',isPhone());oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';root.hidden=false;orientation='heading';autoCenter=true;autoZoom=false;lastViewKey='';inspectingStop=false;dm=L.map('rdMap',{maxZoom:22,rotate:typeof L.Map.prototype.setBearing==='function',bearing:0,rotateControl:false,touchRotate:true,shiftKeyRotate:true,compassBearing:false}).setView([36.36,-94.31],13);dm.getContainer().addEventListener('wheel',e=>{if(e.shiftKey&&rotReady()){cancelAnimationFrame(rotationFrame);orientation='free';orientationUI();}},{capture:true,passive:true});dm.getContainer().addEventListener('touchstart',e=>{if(e.touches.length===2&&rotReady()){cancelAnimationFrame(rotationFrame);orientation='free';orientationUI();}},{capture:true,passive:true});layer();if(route.points.length)L.polyline(route.points,{color:route.rbSequenceKind==='generated'||route.optimizedFrom?'#16a34a':'#1768ef',weight:5,opacity:.95,interactive:false}).addTo(dm);markers=L.layerGroup().addTo(dm);driverPins.clear();render();setTimeout(()=>{if(dm&&!inspectingStop){dm.invalidateSize({pan:false,animate:false});fit()}},50)}
+const playback = document.createElement('section');
+playback.id = 'rdPlayback';
+playback.setAttribute('aria-label', 'GPX demo playback');
+playback.innerHTML = '<button type="button">Play GPX Demo</button><button type="button" disabled>Reset Demo</button><span role="status"></span>';
+root.querySelector('.rdHead').after(playback);
+const [playDemo, resetDemo, demoStatus] = playback.children;
+let demoRun = null;
+let demoTruck = null;
+let demoFrame = 0;
+
+function clearDemoPlayback() {
+  cancelAnimationFrame(demoFrame);
+  demoTruck?.remove();
+  demoTruck = null;
+  demoRun = null;
+  playDemo.textContent = 'Play GPX Demo';
+  resetDemo.disabled = true;
+  playback.classList.remove('rd-playing-demo');
+  demoStatus.textContent = '';
+}
+
+function resetDemoProgress() {
+  clearDemoPlayback();
+  states = stops.map(() => 'Pending');
+  selected = 0;
+  history = [];
+  served = [];
+  preview = null;
+  filter = 'all';
+  el('rdSearch').value = '';
+  render();
+}
+
+function demoStopPositions() {
+  return stops.flatMap((stop, index) => {
+    if (!valid(stop)) return [];
+    let position = manualMatch(index);
+    // Older tracks may lack a verified service pass. Use the closest point for this simulation.
+    if (position === null) {
+      let distance = 65;
+      for (let j = 1; j < navPath.length; j++) {
+        const a = navPath[j - 1], b = navPath[j];
+        const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
+        if (projection.d >= distance) continue;
+        distance = projection.d;
+        position = a.s + projection.t * (b.s - a.s);
+      }
+    }
+    return position === null ? [] : [{index, position: Math.min(position, navPath.at(-1).s)}];
+  }).sort((a, b) => a.position - b.position || a.index - b.index);
+}
+
+function moveDemoTruck(position) {
+  const point = pointAt(position);
+  demoTruck.setLatLng(point);
+  if (!dm.getBounds().pad(-0.35).contains(point)) dm.panTo(point, {animate:false});
+}
+
+function demoStage(stage, duration, message) {
+  Object.assign(demoRun, {stage, duration, elapsed:0});
+  demoStatus.textContent = message;
+}
+
+function demoApproach() {
+  const run = demoRun;
+  const stop = run.queue[run.next];
+  run.target = stop?.position ?? navPath.at(-1).s;
+  if (stop) {
+    selected = stop.index;
+    preview = null;
+    render();
+    reveal();
+  }
+  const duration = Math.max(1500, Math.min(7500, (run.target - run.position) * 100));
+  demoStage('drive', duration, stop ? 'Driving to stop #' + (stop.index + 1) : 'Continuing to the end of the GPX');
+}
+
+function demoTick(now) {
+  const run = demoRun;
+  if (!run?.playing || !dm) return;
+  run.elapsed += run.lastFrame === null ? 0 : Math.min(100, now - run.lastFrame);
+  run.lastFrame = now;
+  const fraction = Math.min(1, run.elapsed / run.duration);
+  const stop = run.queue[run.next];
+  if (run.stage === 'drive') moveDemoTruck(run.position + fraction * (run.target - run.position));
+  if (run.stage === 'result') moveDemoTruck(run.position + fraction * (run.departure - run.position));
+  if (fraction === 1) {
+    if (run.stage === 'drive') {
+      run.position = run.target;
+      if (!stop) {
+        run.playing = false;
+        playDemo.textContent = 'Replay GPX Demo';
+        playback.classList.remove('rd-playing-demo');
+        demoStatus.textContent = 'Demo finished · ' + states.filter(state => state === 'Pending').length + ' pending';
+        return;
+      }
+      dm.panTo(demoTruck.getLatLng(), {animate:false});
+      demoStage('stop', 2700, 'Stopped at #' + (stop.index + 1) + ' · ' + (stops[stop.index].address || 'Unnamed stop'));
+    } else if (run.stage === 'stop') {
+      const result = run.notOut.has(run.next) ? 'Not Out' : 'Complete';
+      selected = stop.index;
+      states[stop.index] = result;
+      served.push(stop.index);
+      render();
+      reveal();
+      run.departure = Math.min(run.position + 8, run.queue[run.next + 1]?.position ?? navPath.at(-1).s);
+      demoStage('result', 1700, 'Leaving stop #' + (stop.index + 1) + ' · ' + (result === 'Complete' ? 'Completed' : 'Not Out'));
+    } else {
+      run.position = run.departure;
+      run.next++;
+      demoApproach();
+    }
+  }
+  demoFrame = requestAnimationFrame(demoTick);
+}
+
+playDemo.onclick = () => {
+  if (demoRun?.playing) {
+    demoRun.playing = false;
+    cancelAnimationFrame(demoFrame);
+    playDemo.textContent = 'Resume Demo';
+    return;
+  }
+  if (!demoRun || demoRun.next === demoRun.queue.length && demoRun.elapsed >= demoRun.duration) {
+    if (navPath.length < 2) {
+      demoStatus.textContent = 'This route needs a GPX track for playback.';
+      return;
+    }
+    stopGps();
+    manual = false;
+    navOn = false;
+    resetDemoProgress();
+    const queue = demoStopPositions();
+    if (!queue.length) {
+      demoStatus.textContent = 'No service stops could be matched to this GPX.';
+      return;
+    }
+    const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
+    if (queue.length <= 3) notOut.delete(0);
+    if (queue.length === 1) notOut.clear();
+    demoRun = {queue, notOut, next:0, position:0};
+    demoTruck = L.circleMarker(navPath[0].p, {radius:9,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1,interactive:false}).addTo(dm);
+    dm.setView(navPath[0].p, 17);
+    demoApproach();
+  }
+  demoRun.playing = true;
+  demoRun.lastFrame = null;
+  playDemo.textContent = 'Pause Demo';
+  resetDemo.disabled = false;
+  playback.classList.add('rd-playing-demo');
+  demoFrame = requestAnimationFrame(demoTick);
+};
+resetDemo.onclick = () => {
+  resetDemoProgress();
+  fit();
+};
+for (const id of ['rdGps','rdNavToggle','rdManualToggle','rdReset']) {
+  el(id).addEventListener('click', clearDemoPlayback, {capture:true});
+}
+window.addEventListener('pagehide', clearDemoPlayback);
+
+function choose(i,pan){cancelAutoComplete();preview=null;if(!pan)pauseInspection();else{inspectingStop=false;lastViewKey='';}selected=Math.max(0,Math.min(stops.length-1,i));render();reveal();if(pan)focus()}function mark(state){if(!stops[selected])return;cancelAutoComplete();preview=null;inspectingStop=false;lastViewKey='';filter='all';el('rdSearch').value='';history.push({i:selected,old:states[selected],served:served.slice()});states[selected]=state;if(!served.includes(selected))served.push(selected);let order=displayOrder(),pos=order.indexOf(selected),next=order.slice(pos+1).find(i=>states[i]==='Pending');if(next===undefined)next=order.find(i=>states[i]==='Pending');if(next!==undefined)selected=next;render();reveal();focus()}function stopGps(){setAutoCheck(false);if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;follow=false;navFix=null;navLast=null;navUpdate();el('rdGps').textContent='GPS';if(gpsMarker){gpsMarker.remove();gpsMarker=null}if(gpsCircle){gpsCircle.remove();gpsCircle=null}el('rdGpsStatus').textContent='GPS off • Use controls only when safely stopped.'}function close(){clearDemoPlayback();stopGps();cancelAnimationFrame(rotationFrame);if(dm){dm.remove();dm=null;base=null}root.hidden=true;document.body.style.overflow=oldOverflow;try{map.invalidateSize()}catch(e){}}let oldOverflow='';function open(){if(current().rbPathStale&&!confirm('The stop order needs review. Directions will follow the saved GPX only for reliably matched stops; uncertain or backward legs will not generate directions. Continue?'))return;if(!window.L)return alert('Map is not ready.');route=JSON.parse(JSON.stringify(current()));route.rbDriverRecordedGeometry=Array.isArray(route.rbRecordedPoints)&&route.points.length===route.rbRecordedPoints.length&&route.points.every((p,i)=>p[0]===route.rbRecordedPoints[i][0]&&p[1]===route.rbRecordedPoints[i][1]);navOn=false;manual=false;manualIndex=0;manualNote="";navBuild();manualPrepare();stops=route.stops.filter(s=>s.serviceState!=='excluded'&&s.serviceState!=='candidate');if(!stops.length)return alert('Add or confirm service stops before running this route.');if(route.stops.some(s=>s.serviceState==='candidate')&&!confirm('Unconfirmed candidate stops will be omitted. Continue?'))return;const signature=JSON.stringify([route.points,stops.map(s=>[s.id,s.address,s.lat,s.lon,s.pickupMode,s.bothSidesSinglePass])]);let hash=2166136261;for(let i=0;i<signature.length;i++)hash=Math.imul(hash^signature.charCodeAt(i),16777619);key='rb_driver_v1_'+route.id+'_'+(hash>>>0);states=stops.map(()=> 'Pending');selected=0;history=[];served=[];orderMode='default';if(!demo)try{const p=JSON.parse(localStorage.getItem(key)||'null');if(p&&p.states.length===stops.length&&p.states.every(x=>Object.hasOwn(colors,x))){states=p.states;served=Array.isArray(p.served)?[...new Set(p.served.filter(i=>Number.isInteger(i)&&i>=0&&i<stops.length&&states[i]!=='Pending'))]:[];orderMode=p.orderMode==='actual'?'actual':'default';history=Array.isArray(p.history)?p.history.filter(h=>Number.isInteger(h.i)&&h.i>=0&&h.i<stops.length&&Object.hasOwn(colors,h.old)&&Array.isArray(h.served)):[];selected=Math.max(0,Math.min(stops.length-1,Number(p.selected)||0))}}catch(e){}filter='all';el('rdSearch').value='';el('rdName').textContent='Route Builder · '+route.name+(demo?' · DEMO':'');preview=null;sheet(false);root.classList.toggle('rd-phone',isPhone());oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';root.hidden=false;orientation='heading';autoCenter=true;autoZoom=false;lastViewKey='';inspectingStop=false;dm=L.map('rdMap',{maxZoom:22,rotate:typeof L.Map.prototype.setBearing==='function',bearing:0,rotateControl:false,touchRotate:true,shiftKeyRotate:true,compassBearing:false}).setView([36.36,-94.31],13);dm.getContainer().addEventListener('wheel',e=>{if(e.shiftKey&&rotReady()){cancelAnimationFrame(rotationFrame);orientation='free';orientationUI();}},{capture:true,passive:true});dm.getContainer().addEventListener('touchstart',e=>{if(e.touches.length===2&&rotReady()){cancelAnimationFrame(rotationFrame);orientation='free';orientationUI();}},{capture:true,passive:true});layer();if(route.points.length)L.polyline(route.points,{color:route.rbSequenceKind==='generated'||route.optimizedFrom?'#16a34a':'#1768ef',weight:5,opacity:.95,interactive:false}).addTo(dm);markers=L.layerGroup().addTo(dm);driverPins.clear();render();setTimeout(()=>{if(dm&&!inspectingStop){dm.invalidateSize({pan:false,animate:false});fit()}},50)}
 el('rdOrientation').onclick=()=>{inspectingStop=false;orientation=orientation==='heading'?'north':orientation==='north'?'free':'heading';lastViewKey='';orientationUI();if(orientation==='north')rotateTo(0);else orientUpdate()};el('rdRotateL').onclick=()=>freeRotate(-45);el('rdRotateR').onclick=()=>freeRotate(45);el('rdAutoCenter').onclick=()=>{if(isPhone()&&preview!==null){returnCurrent();return;}if(inspectingStop){inspectingStop=false;autoCenter=true;}else autoCenter=!autoCenter;lastViewKey='';orientUpdate();if(autoCenter)focus()};el('rdAutoZoom').onclick=()=>{inspectingStop=false;autoZoom=!autoZoom;lastViewKey='';orientUpdate();if(autoZoom&&dm)dm.setZoom(18)};el('rdExit').onclick=close;el('rdToggle').onclick=()=>{if(isPhone()){sheet(!root.classList.contains('rd-show-list'));return;}const on=root.classList.toggle('rd-show-list');el('rdToggle').textContent=on?'Map':'Stops';requestAnimationFrame(()=>{if(on)reveal();else dm?.invalidateSize({pan:false,animate:false});})};el('rdReset').onclick=()=>{if(confirm('Start a new run and clear this device’s current progress?')){setAutoCheck(false);autoStatus(watch===null?'GPS off':'GPS on');preview=null;closeMenus();inspectingStop=false;lastViewKey='';states=stops.map(()=> 'Pending');selected=0;history=[];served=[];orderMode='default';manualIndex=0;manualLegKey='';manualNote='';render();reveal();fit()}};el('rdSearch').oninput=render;el('rdFilters').onclick=e=>{if(e.target.dataset.rdf){filter=e.target.dataset.rdf;render()}};el('rdPrev').onclick=()=>{const o=displayOrder();choose(o[Math.max(0,o.indexOf(selected)-1)],true)};el('rdNext').onclick=()=>{const o=displayOrder();choose(o[Math.min(o.length-1,o.indexOf(selected)+1)],true)};for(const [id,state] of [['rdComplete','Complete'],['rdNotOut','Not Out'],['rdBlocked','Blocked'],['rdSkip','Skipped']])el(id).onclick=()=>mark(state);el('rdUndo').onclick=()=>{const h=history.pop();if(h){if(autoCheck){setAutoCheck(false);autoStatus('GPS on · Auto check-off paused after Undo');}states[h.i]=h.old;served=h.served||served.filter(i=>i!==h.i);choose(h.i,true)}};el('rdBase').onclick=()=>{satellite=!satellite;layer()};el('rdFit').onclick=()=>{inspectingStop=false;orientation='north';lastViewKey='';rotateTo(0,false);orientationUI();fit()};el('rdGps').onclick=()=>{if(manual){if(!confirm('Leave manual navigation and enable live GPS?'))return;manual=false;navOn=false;navUpdate()}if(watch!==null){stopGps();return}if(!navigator.geolocation)return alert('GPS unavailable');follow=true;el('rdGps').textContent='GPS off';el('rdGpsStatus').textContent='Waiting for GPS permission/location…';watch=navigator.geolocation.watchPosition(p=>{if(!dm)return;const xy=[p.coords.latitude,p.coords.longitude];navFix={xy,accuracy:p.coords.accuracy,heading:p.coords.heading};navUpdate();if(!gpsMarker){gpsMarker=L.circleMarker(xy,{radius:9,color:'white',weight:3,fillColor:'#1768ef',fillOpacity:1}).addTo(dm);gpsCircle=L.circle(xy,{radius:p.coords.accuracy,color:'#1768ef',weight:1,fillOpacity:.1}).addTo(dm)}else{gpsMarker.setLatLng(xy);gpsCircle.setLatLng(xy).setRadius(p.coords.accuracy)}if(follow&&autoCenter&&!inspectingStop)dm.setView(xy,autoZoom?18:Math.max(dm.getZoom(),16));autoStatus('GPS active · accuracy ±'+Math.round(p.coords.accuracy)+' m');checkPassedStop(p,xy);},e=>{cancelAutoComplete();if(e.code===1)stopGps();navFix=null;navUpdate();autoStatus('GPS unavailable · '+e.message);},{enableHighAccuracy:true,maximumAge:3000,timeout:15000})};el('rdNavToggle').onclick=()=>{inspectingStop=false;lastViewKey='';const next=manual||!navOn;manual=false;navOn=next;navLast=null;navUpdate();if(navOn&&watch===null)el('rdGps').click()};el('rdManualToggle').onclick=()=>{inspectingStop=false;lastViewKey='';if(manual){manual=false;navOn=false;navUpdate();return;}stopGps();manual=true;navOn=true;autoCenter=true;manualIndex=0;manualLegKey='';navUpdate();focus()};function manualStep(delta){if(isPhone()&&preview!==null)returnCurrent();const leg=manualLeg();if(leg.error)return;inspectingStop=false;lastViewKey='';manualIndex=Math.max(0,Math.min(leg.turns.length,manualIndex+delta));navUpdate();const p=pointAt(manualIndex?leg.turns[manualIndex-1].s:leg.start);if(p&&dm&&autoCenter&&!(orientation==='heading'&&rotReady()))dm.setView(p,autoZoom?18:Math.max(dm.getZoom(),17));}el('rdTurnPrev').onclick=()=>manualStep(-1);el('rdTurnNext').onclick=()=>manualStep(1);el('rdExport').onclick=()=>{const csv=[['Original order','Service order','Address','Status'],...displayOrder().map(i=>[i+1,served.includes(i)?served.indexOf(i)+1:'',stops[i].address||'',states[i]])].map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='route-run-report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)};el('rdOrderMode').onclick=()=>{orderMode=orderMode==='default'?'actual':'default';render();reveal()};el('rdSaveOrder').onclick=()=>{if(!served.length)return;const name=prompt('Save a separate route with recorded service order. Unserviced stops follow in original order. GPX path stays unchanged.',route.name+' — Serviced order');if(!name?.trim())return;const copy=JSON.parse(JSON.stringify(route));const all=copy.stops;const serviceIndices=all.map((s,i)=>i).filter(i=>all[i].serviceState!=='excluded'&&all[i].serviceState!=='candidate');const order=[...served,...stops.map((_,i)=>i).filter(i=>!served.includes(i))];let cursor=0;const reordered=order.map(i=>all[serviceIndices[i]]);copy.stops=all.map(s=>s.serviceState==='excluded'||s.serviceState==='candidate'?s:reordered[cursor++]);copy.id='route-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);copy.name=name.trim();copy.manualOrderActive=true;copy.serviceOrderFrom=route.id;copy.serviceOrderRecordedAt=new Date().toISOString();copy.serviceOrderCount=served.length;rememberChange();window.rbVersionLink?.(route,copy);library.push(copy);save();refresh();alert('Route copy added to the Builder library. Original route and GPX remain unchanged. '+(demo?'Demo copy is temporary.':'Check save status in Builder.'));};el('rbRunOpen').addEventListener('click',open);window.addEventListener('pagehide',stopGps);
 })();
 </script>
@@ -2106,4 +2267,11 @@ if(media.addEventListener)media.addEventListener('change',apply);else media.addL
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
 
 </script>
-<style>#rb24Cancel[hidden]{display:none!important}#rb24Cancel{width:100%;margin-top:6px}#rb24Active{margin:5px 0}#rb24Result{margin:6px 0}</style></body></html>
+<style>#rb24Cancel[hidden]{display:none!important}#rb24Cancel{width:100%;margin-top:6px}#rb24Active{margin:5px 0}#rb24Result{margin:6px 0}</style><style>
+#rdPlayback{display:flex;flex:none;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid #62778b}
+#rdPlayback button{min-height:36px}
+#rdPlayback span{flex:1 1 160px;font-size:12px}
+#rdPlayback.rd-playing-demo~.rdBody .rdPin{pointer-events:none!important}
+#rdPlayback.rd-playing-demo~.rdFoot :is(#rdComplete,#rdNotOut,#rdBlocked,#rdSkip,#rdPrev,#rdNext,#rdUndo),
+#rdPlayback.rd-playing-demo~.rdBody #rdList button{pointer-events:none}
+</style></body></html>
