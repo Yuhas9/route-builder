@@ -1837,19 +1837,27 @@ function setAutoCheck(on){
 function checkPassedStop(position,xy){
   if(!autoCheck||autoCompleteTimer!==null||document.hidden||inspectingStop||preview!==null)return;
   const stop=stops[selected],{accuracy,speed}=position.coords;
-  if(states[selected]!=='Pending'||!stop||!valid(stop)||stop.streetOrderReview===true||
-     !Number.isFinite(accuracy)||accuracy>10||Date.now()-position.timestamp>4000){
+  if(states[selected]!=='Pending'||!stop||!valid(stop)||stop.streetOrderReview===true){
     previousFix=null;
+    autoStatus('Current stop needs manual check-off');
+    return;
+  }
+  if(!Number.isFinite(accuracy)||accuracy>20||Date.now()-position.timestamp>5000){
+    previousFix=null;
+    autoStatus('Waiting for a more accurate GPS fix');
     return;
   }
   const before=previousFix;
   previousFix={xy,time:position.timestamp,index:selected};
   if(!before||before.index!==selected)return;
   const seconds=(position.timestamp-before.time)/1000;
-  if(seconds<=0||seconds>4)return;
+  if(seconds<=0||seconds>8)return;
   const distance=navDist(before.xy,xy);
-  if(Number.isFinite(speed)&&speed>4.5||distance/seconds>4.5)return;
-  if(distance<Math.max(4,accuracy)){
+  if((Number.isFinite(speed)&&speed>8)||distance/seconds>8){
+    autoStatus('Moving too fast for auto check-off');
+    return;
+  }
+  if(distance<4){
     previousFix=before;
     return;
   }
@@ -1860,10 +1868,13 @@ function checkPassedStop(position,xy){
   const stopNorth=(stop.lat-before.xy[0])*111195;
   const along=(stopEast*east+stopNorth*north)/distance;
   const lateral=(stopEast*north-stopNorth*east)/distance;
-  if(along<=0||along>distance||Math.abs(lateral)>14)return;
+  if(along<0||along>distance||Math.abs(lateral)>18)return;
   const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
   const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
-  if(!eitherSide&&serviceSide<accuracy)return;
+  if(!eitherSide&&serviceSide<2){
+    autoStatus('Pickup side unclear · Check off manually if needed');
+    return;
+  }
   queueAutoComplete();
 }
 el('rdAutoCheck').onclick=()=>{
@@ -1872,7 +1883,7 @@ el('rdAutoCheck').onclick=()=>{
     autoStatus(watch===null?'GPS off':'GPS on');
     return;
   }
-  if(!confirm('Auto check-off marks the current stop Complete five seconds after a close, slow GPS pass. Tap Not Out during that time if needed. GPS cannot tell if a cart was emptied. Use Undo to correct a stop. Tracking pauses when you leave the web app or lock the phone. Turn it on?'))return;
+  if(!confirm('Auto check-off marks the current stop Complete five seconds after a close GPS pass. Tap Not Out during that time if needed. GPS cannot tell if a cart was emptied. Use Undo to correct a stop. Tracking pauses when you leave the web app or lock the phone. Turn it on?'))return;
   if(watch===null)el('rdGps').click();
   if(watch===null)return;
   setAutoCheck(true);
