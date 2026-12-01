@@ -1856,22 +1856,48 @@ function setAutoCheck(on){
     lock.release().catch(()=>{});
   }
 }
+// House pins can sit well behind the curb. For wider matches, require a
+// nearby recorded street segment aligned with the truck's live movement.
+function matchesPickupStreet(stop, origin, east, north, distance){
+  const cos=Math.cos(origin[0]*Math.PI/180);
+  const pinX=(stop.lon-origin[1])*111195*cos;
+  const pinY=(stop.lat-origin[0])*111195;
+  let nearest=null, pinDistance=Infinity;
+  for(let j=1;j<navPath.length;j++){
+    const a=navPath[j-1].p,b=navPath[j].p;
+    const ax=(a[1]-origin[1])*111195*cos,ay=(a[0]-origin[0])*111195;
+    const dx=(b[1]-a[1])*111195*cos,dy=(b[0]-a[0])*111195;
+    const length=Math.hypot(dx,dy);
+    if(length<1)continue;
+    const t=Math.max(0,Math.min(1,((pinX-ax)*dx+(pinY-ay)*dy)/(length*length)));
+    const x=ax+t*dx,y=ay+t*dy;
+    const offset=Math.hypot(pinX-x,pinY-y);
+    if(offset>=pinDistance)continue;
+    pinDistance=offset;
+    nearest={x,y,alignment:Math.abs(dx*east+dy*north)/(length*distance)};
+  }
+  return nearest&&pinDistance<=42&&nearest.alignment>=0.8&&
+    Math.abs(nearest.x*north-nearest.y*east)/distance<=9&&
+    Math.abs((nearest.x-pinX)*east+(nearest.y-pinY)*north)/distance<=10;
+}
 function matchServicedStop(origin,xy,departure){
   const cos=Math.cos(origin[0]*Math.PI/180);
   const east=(xy[1]-origin[1])*111195*cos;
   const north=(xy[0]-origin[0])*111195;
-  let nearest=-1, nearestDistance=16;
+  let nearest=-1, nearestDistance=Infinity;
   for(const [index,stop] of stops.entries()){
     if(states[index]!=='Pending'||!valid(stop)||stop.streetOrderReview===true||
        pendingMatches.includes(index)||index===pendingStopIndex)continue;
     const stopEast=(stop.lon-origin[1])*111195*cos;
     const stopNorth=(stop.lat-origin[0])*111195;
     const distance=Math.hypot(stopEast,stopNorth);
-    if(distance>=nearestDistance)continue;
+    if(distance>=nearestDistance||distance>42)continue;
     const lateral=(stopEast*north-stopNorth*east)/departure;
     const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
     const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
     if(!eitherSide&&serviceSide<2)continue;
+    if(distance>=16&&(Math.abs((stopEast*east+stopNorth*north)/departure)>12||
+       !matchesPickupStreet(stop,origin,east,north,departure)))continue;
     nearest=index;
     nearestDistance=distance;
   }
@@ -1949,7 +1975,10 @@ function checkPassedStop(position,xy){
     if(along<0||along>distance||Math.abs(lateral)>50)continue;
     const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
     const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
-    if(Math.abs(lateral)<=18&&stop.streetOrderReview!==true&&(eitherSide||serviceSide>=2)){
+    const withinPickupRange=Math.abs(lateral)<=18||
+      (Math.abs(lateral)<=42&&(eitherSide||serviceSide>=2)&&stop.streetOrderReview!==true&&
+       matchesPickupStreet(stop,before.xy,east,north,distance));
+    if(withinPickupRange&&stop.streetOrderReview!==true&&(eitherSide||serviceSide>=2)){
       matches.push({index,along,offset:Math.abs(lateral)});
     }else if(!nearMiss||Math.abs(lateral)<nearMiss.offset){
       const offset=Math.abs(lateral);
