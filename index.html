@@ -1790,7 +1790,7 @@ function freeRotate(delta){if(!rotReady())return;orientation='free';lastViewKey=
 let autoCheck=false, previousFix=null, screenLock=null, requestingLock=false;
 const autoCompleteDelayMs=5000;
 let autoCompleteTimer=null, gpsStatusMessage='GPS off';
-let pendingMatches=[], lastPassMessage='', locateStart=false;
+let pendingMatches=[], lastPassMessage='', locateStart=false, stoppedFix=null;
 function autoStatus(message=gpsStatusMessage){
   gpsStatusMessage=message;
   el('rdGpsStatus').textContent=autoCompleteTimer!==null?'Auto check-off pending · Tap Not Out if needed':
@@ -1799,6 +1799,7 @@ function autoStatus(message=gpsStatusMessage){
 function cancelAutoComplete(){
   previousFix=null;
   pendingMatches=[];
+  stoppedFix=null;
   lastPassMessage='';
   if(autoCompleteTimer===null)return;
   clearTimeout(autoCompleteTimer);
@@ -1852,6 +1853,27 @@ function setAutoCheck(on){
     lock.release().catch(()=>{});
   }
 }
+function matchServicedStop(origin,xy,departure){
+  const cos=Math.cos(origin[0]*Math.PI/180);
+  const east=(xy[1]-origin[1])*111195*cos;
+  const north=(xy[0]-origin[0])*111195;
+  let nearest=-1, nearestDistance=16;
+  for(const [index,stop] of stops.entries()){
+    if(states[index]!=='Pending'||!valid(stop)||stop.streetOrderReview===true||
+       pendingMatches.includes(index)||(autoCompleteTimer!==null&&index===selected))continue;
+    const stopEast=(stop.lon-origin[1])*111195*cos;
+    const stopNorth=(stop.lat-origin[0])*111195;
+    const distance=Math.hypot(stopEast,stopNorth);
+    if(distance>=nearestDistance)continue;
+    const lateral=(stopEast*north-stopNorth*east)/departure;
+    const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
+    const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
+    if(!eitherSide&&serviceSide<2)continue;
+    nearest=index;
+    nearestDistance=distance;
+  }
+  if(nearest!==-1)pendingMatches.push(nearest);
+}
 function checkPassedStop(position,xy){
   if(!autoCheck||document.hidden)return;
   if(inspectingStop||preview!==null){
@@ -1861,6 +1883,7 @@ function checkPassedStop(position,xy){
   const {accuracy,speed}=position.coords;
   if(!Number.isFinite(accuracy)||accuracy>20||Date.now()-position.timestamp>5000){
     previousFix=null;
+    stoppedFix=null;
     autoStatus('Waiting for a more accurate GPS fix');
     return;
   }
@@ -1880,10 +1903,29 @@ function checkPassedStop(position,xy){
   }
   const before=previousFix;
   previousFix={xy,time:position.timestamp};
+  if(Number.isFinite(speed)&&speed<=0.8){
+    if(!stoppedFix||navDist(stoppedFix.xy,xy)>5)stoppedFix=previousFix;
+    return;
+  }
   if(!before)return;
   const seconds=(position.timestamp-before.time)/1000;
-  if(seconds<=0||seconds>8)return;
+  if(seconds<=0)return;
   const distance=navDist(before.xy,xy);
+  if(distance<=3&&seconds>=2&&seconds<=8&&(!Number.isFinite(speed)||speed<=1.5)){
+    if(!stoppedFix||navDist(stoppedFix.xy,xy)>5)stoppedFix=before;
+  }
+  if(stoppedFix){
+    const elapsed=(position.timestamp-stoppedFix.time)/1000;
+    const departure=navDist(stoppedFix.xy,xy);
+    if(elapsed>45||departure>35){
+      stoppedFix=null;
+    }else if(elapsed>=2&&departure>=5){
+      matchServicedStop(stoppedFix.xy,xy,departure);
+      stoppedFix=null;
+      queueAutoComplete();
+    }
+  }
+  if(seconds>8)return;
   if((Number.isFinite(speed)&&speed>8)||distance/seconds>8){
     autoStatus('Moving too fast for auto check-off');
     return;
@@ -1931,7 +1973,7 @@ el('rdAutoCheck').onclick=()=>{
     autoStatus(watch===null?'GPS off':'GPS on');
     return;
   }
-  if(!confirm('Auto check-off starts near your GPS location and marks pending stops Complete in the order you pass them, with five seconds per stop. Tap Not Out during that time if needed. GPS cannot tell if a cart was emptied. Use Undo to correct a stop. Tracking pauses when you leave the web app or lock the phone. Turn it on?'))return;
+  if(!confirm('Auto check-off starts near your GPS location and marks pending stops Complete in driving order after a close pass or a nearby stop and pull-away, with five seconds per stop. Tap Not Out during that time if needed. GPS cannot tell if a cart was emptied. Use Undo to correct a stop. Tracking pauses when you leave the web app or lock the phone. Turn it on?'))return;
   if(watch===null)el('rdGps').click();
   if(watch===null)return;
   setAutoCheck(true);
