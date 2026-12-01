@@ -1886,7 +1886,7 @@ function matchServicedStop(origin,xy,departure){
   const north=(xy[0]-origin[0])*111195;
   let nearest=-1, nearestDistance=Infinity;
   for(const [index,stop] of stops.entries()){
-    if(states[index]!=='Pending'||!valid(stop)||stop.streetOrderReview===true||
+    if(states[index]!=='Pending'||!valid(stop)||
        pendingMatches.includes(index)||index===pendingStopIndex)continue;
     const stopEast=(stop.lon-origin[1])*111195*cos;
     const stopNorth=(stop.lat-origin[0])*111195;
@@ -1896,12 +1896,14 @@ function matchServicedStop(origin,xy,departure){
     const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
     const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
     if(!eitherSide&&serviceSide<2)continue;
-    if(distance>=16&&(Math.abs((stopEast*east+stopNorth*north)/departure)>12||
+    if((distance>=16||stop.streetOrderReview===true)&&(Math.abs((stopEast*east+stopNorth*north)/departure)>12||
        !matchesPickupStreet(stop,origin,east,north,departure)))continue;
     nearest=index;
     nearestDistance=distance;
   }
-  if(nearest!==-1)pendingMatches.push(nearest);
+  if(nearest===-1)return false;
+  pendingMatches.push(nearest);
+  return true;
 }
 function checkPassedStop(position,xy){
   if(!autoCheck||document.hidden)return;
@@ -1928,14 +1930,17 @@ function checkPassedStop(position,xy){
   }
   const before=previousFix;
   previousFix={xy,time:position.timestamp};
-  if(Number.isFinite(speed)&&speed<=0.8){
-    if(!stoppedFix||navDist(stoppedFix.xy,xy)>5)stoppedFix=previousFix;
+  const distance=before?navDist(before.xy,xy):0;
+  // The reported speed can stay at zero for the first fixes after pulling away.
+  if(Number.isFinite(speed)&&speed<=0.8&&distance<4){
+    if(!stoppedFix||navDist(stoppedFix.xy,xy)>5)stoppedFix=before||previousFix;
+    if(before)previousFix=before;
+    autoStatus('GPS active · Watching for pull-away');
     return;
   }
   if(!before)return;
   const seconds=(position.timestamp-before.time)/1000;
   if(seconds<=0)return;
-  const distance=navDist(before.xy,xy);
   if(distance<=3&&seconds>=2&&seconds<=8&&(!Number.isFinite(speed)||speed<=1.5)){
     if(!stoppedFix||navDist(stoppedFix.xy,xy)>5)stoppedFix=before;
   }
@@ -1945,12 +1950,16 @@ function checkPassedStop(position,xy){
     if(elapsed>45||departure>35){
       stoppedFix=null;
     }else if(elapsed>=2&&departure>=5){
-      matchServicedStop(stoppedFix.xy,xy,departure);
+      if(!matchServicedStop(stoppedFix.xy,xy,departure))lastPassMessage='Pull-away detected · No matching pickup pin';
       stoppedFix=null;
+      autoStatus();
       queueAutoComplete();
     }
   }
-  if(seconds>8)return;
+  if(seconds>8){
+    autoStatus('GPS active · Waiting for closer-spaced GPS readings');
+    return;
+  }
   if((Number.isFinite(speed)&&speed>8)||distance/seconds>8){
     autoStatus('Moving too fast for auto check-off');
     return;
@@ -1975,10 +1984,10 @@ function checkPassedStop(position,xy){
     if(along<0||along>distance||Math.abs(lateral)>50)continue;
     const eitherSide=route.mode==='commercial'||stop.bothSidesSinglePass||stop.pickupMode==='either';
     const serviceSide=stop.pickupMode==='opposite'?-lateral:lateral;
-    const withinPickupRange=Math.abs(lateral)<=18||
-      (Math.abs(lateral)<=42&&(eitherSide||serviceSide>=2)&&stop.streetOrderReview!==true&&
+    const withinPickupRange=(Math.abs(lateral)<=18&&stop.streetOrderReview!==true)||
+      (Math.abs(lateral)<=42&&(eitherSide||serviceSide>=2)&&
        matchesPickupStreet(stop,before.xy,east,north,distance));
-    if(withinPickupRange&&stop.streetOrderReview!==true&&(eitherSide||serviceSide>=2)){
+    if(withinPickupRange&&(eitherSide||serviceSide>=2)){
       matches.push({index,along,offset:Math.abs(lateral)});
     }else if(!nearMiss||Math.abs(lateral)<nearMiss.offset){
       const offset=Math.abs(lateral);
