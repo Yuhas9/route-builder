@@ -1569,15 +1569,23 @@ function demoStopPositions(names, streetName, estimated) {
 
     const preferred = manualMatch(index);
     let best = null;
+    let closestDistance = Infinity;
     for (const j of segments) {
       const a = navPath[j], b = navPath[j + 1];
       const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
       if (projection.d > (estimated ? 32 : 65)) continue;
-      const position = a.s + projection.t * (b.s - a.s);
+      const length = b.s - a.s;
+      const sideMeters = projection.cross * 111195 ** 2 / length;
+      const beyondSegment = Math.sqrt(Math.max(0, projection.d ** 2 - sideMeters ** 2));
+      if (beyondSegment > 8) continue;
+      closestDistance = Math.min(closestDistance, projection.d);
+      // Negative cross product is the truck's right in GPX travel order.
+      if (sideMeters >= -0.5) continue;
+      const position = a.s + projection.t * length;
       const score = projection.d + (preferred !== null && Math.abs(position - preferred) > 15 ? 2 : 0);
       if (!best || score < best.score) best = {index, position, score};
     }
-    return best ? [best] : [];
+    return best && best.score <= closestDistance + 5 ? [best] : [];
   }).sort((a, b) => a.position - b.position || a.index - b.index);
 }
 
