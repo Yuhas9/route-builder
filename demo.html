@@ -1500,13 +1500,9 @@ const demoSpeed = speedControl.querySelector('select');
 let demoRun = null;
 let demoTruck = null;
 let demoFrame = 0;
-let demoStreetCheck = null;
-let demoStreetCache = null;
+let demoQueueCache = null;
 
 function clearDemoPlayback() {
-  demoStreetCheck?.abort();
-  demoStreetCheck = null;
-  playDemo.disabled = false;
   cancelAnimationFrame(demoFrame);
   demoTruck?.remove();
   demoTruck = null;
@@ -1555,92 +1551,65 @@ function demoSavedStreetNames(points, engine) {
   return engine.trackNames(points, ways);
 }
 
-function demoStopPositions(names, streetName, estimated) {
-  const segmentsByStreet = new Map();
-  const unnamed = [];
-  const inferredStreets = new Map();
-  const headings = names.map((_, j) => {
-    const a = pointAt(navPath[j].s - 12);
-    const b = pointAt(navPath[j + 1].s + 12);
-    return Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]);
+function demoStopPositions(names, streetName) {
+  const end = navPath.at(-1).s;
+  const spacing = Math.max(5, end / 12000);
+  const count = Math.ceil(end / spacing) + 1;
+  const samples = Array.from({length:count}, (_, index) => {
+    const position = Math.min(index * spacing, end);
+    const point = pointAt(position);
+    const a = pointAt(position - 12);
+    const b = pointAt(position + 12);
+    const heading = Math.atan2((b[1] - a[1]) * Math.cos(point[0] * Math.PI / 180), b[0] - a[0]);
+    return {position, point, cos:Math.cos(heading), sin:Math.sin(heading)};
   });
-  names.forEach((name, index) => {
-    if (!name) {
-      unnamed.push(index);
-      return;
-    }
-    if (!segmentsByStreet.has(name)) segmentsByStreet.set(name, []);
-    segmentsByStreet.get(name).push(index);
-  });
-
-  function findPass(stop, segments, after, maxDistance) {
-    let closestDistance = Infinity;
-    const rightPasses = [];
-    for (const j of segments) {
-      const a = navPath[j], b = navPath[j + 1];
-      if (b.s < after - 3) continue;
-      const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
-      if (projection.d > maxDistance) continue;
-      const position = a.s + projection.t * (b.s - a.s);
-      if (position < after - 3) continue;
-      const lat = a.p[0] + projection.t * (b.p[0] - a.p[0]);
-      const lon = a.p[1] + projection.t * (b.p[1] - a.p[1]);
-      const east = (stop.lon - lon) * Math.cos(lat * Math.PI / 180);
-      const north = stop.lat - lat;
-      const sideMeters = (Math.sin(headings[j]) * north - Math.cos(headings[j]) * east) * 111195;
-      const alongMeters = (Math.cos(headings[j]) * north + Math.sin(headings[j]) * east) * 111195;
-      if (Math.abs(alongMeters) > 18) continue;
-      closestDistance = Math.min(closestDistance, projection.d);
-      if (sideMeters < -0.5) rightPasses.push({position, segment:j, distance:projection.d});
-    }
-    return rightPasses.find(pass => pass.distance <= closestDistance + 5);
+  let segment = 0;
+  for (const sample of samples) {
+    while (segment + 1 < names.length && navPath[segment + 1].s < sample.position) segment++;
+    sample.street = names[segment];
   }
 
-  function continuingPass(stop, name, previous) {
-    if (previous?.name !== name) return;
-    const origin = previous.stop;
-    const lat = stop.lat - origin.lat;
-    const lon = (stop.lon - origin.lon) * Math.cos(origin.lat * Math.PI / 180);
-    const direction = Math.atan2(lon, lat);
-    if (Math.cos(direction - headings[previous.segment]) < 0.85) return;
-
-    const segments = [];
-    for (let j = previous.segment; j < names.length; j++) {
-      if (navPath[j].s - previous.position > 850 || Math.cos(headings[j] - direction) < 0.8) break;
-      segments.push(j);
-    }
-    return findPass(stop, segments, previous.position, 90);
-  }
-
-  const queue = [];
-  let previous;
-  let unmatched = 0;
-  for (const [index, stop] of stops.entries()) {
+  const eligible = stops.flatMap((stop, index) => valid(stop) ? [{stop, index}] : []);
+  const previousSamples = [];
+  let costs = new Float64Array(count);
+  let next = new Float64Array(count);
+  // Match the entire saved sequence at once so a repeated pass can't strand later stops.
+  for (const {stop} of eligible) {
     const name = streetName(stop.address);
-    const after = previous?.position ?? 0;
-    let pass;
-    if (valid(stop) && name) {
-      const segments = segmentsByStreet.get(name) || [];
-      const continuing = continuingPass(stop, name, previous);
-      const named = findPass(stop, segments, after, estimated ? 40 : 65);
-      pass = continuing && (!named || continuing.position < named.position) ? continuing : named;
-      if (!pass && !segments.length) {
-        pass = findPass(stop, unnamed.filter(j => !inferredStreets.has(j) || inferredStreets.get(j) === name), after, 25);
-      }
-      if (pass && pass === continuing) {
-        for (let j = previous.segment; j <= pass.segment; j++) {
-          if (!names[j]) inferredStreets.set(j, name);
-        }
-      }
+    const scale = 111195 * Math.cos(stop.lat * Math.PI / 180);
+    const parents = new Uint16Array(count);
+    let best = 0;
+    for (let j = 0; j < count; j++) {
+      if (costs[j] < costs[best]) best = j;
+      const sample = samples[j];
+      const east = (stop.lon - sample.point[1]) * scale;
+      const north = (stop.lat - sample.point[0]) * 111195;
+      const side = north * sample.sin - east * sample.cos;
+      const distance = Math.sqrt(east * east + north * north);
+      // The saved list determines service. Street and side help choose the pass.
+      const sidePenalty = side > 0.5 ? 20 : 0;
+      const streetPenalty = name && sample.street && name !== sample.street ? 15 : 0;
+      next[j] = costs[best] + distance + Math.max(0, distance - 65) * 3 + sidePenalty + streetPenalty;
+      parents[j] = best;
     }
-    if (!pass) {
-      unmatched++;
-      continue;
-    }
-    previous = {name, stop, segment:pass.segment, position:Math.max(after, pass.position)};
-    queue.push({index, position:previous.position});
+    previousSamples.push(parents);
+    [costs, next] = [next, costs];
   }
-  return {queue, unmatched};
+
+  let best = 0;
+  for (let j = 1; j < count; j++) {
+    if (costs[j] < costs[best]) best = j;
+  }
+  const queue = [];
+  let unmatched = stops.length - eligible.length;
+  for (let i = eligible.length - 1; i >= 0; i--) {
+    const {stop, index} = eligible[i];
+    const {point, position} = samples[best];
+    if (navDist([stop.lat, stop.lon], point) <= 90) queue.push({index, position});
+    else unmatched++;
+    best = previousSamples[i][best];
+  }
+  return {queue:queue.reverse(), unmatched};
 }
 
 function moveDemoTruck(position) {
@@ -1684,7 +1653,7 @@ function demoTick(now) {
         run.playing = false;
         playDemo.textContent = 'Replay GPX Demo';
         playback.classList.remove('rd-playing-demo');
-        demoStatus.textContent = 'Demo finished · ' + run.unmatched + ' stops left pending without a right-side match';
+        demoStatus.textContent = 'Demo finished · ' + run.unmatched + ' stops left pending without a nearby GPX match';
         return;
       }
       dm.panTo(demoTruck.getLatLng(), {animate:false});
@@ -1707,7 +1676,7 @@ function demoTick(now) {
   demoFrame = requestAnimationFrame(demoTick);
 }
 
-playDemo.onclick = async () => {
+playDemo.onclick = () => {
   if (demoRun?.playing) {
     demoRun.playing = false;
     cancelAnimationFrame(demoFrame);
@@ -1723,33 +1692,12 @@ playDemo.onclick = async () => {
     manual = false;
     navOn = false;
     resetDemoProgress();
-    const engine = globalThis.RBNamedEngine;
-    const path = navPath;
-    if (demoStreetCache?.path !== path) {
-      const check = new AbortController();
-      demoStreetCheck = check;
-      playDemo.disabled = true;
-      resetDemo.disabled = false;
-      demoStatus.textContent = 'Checking which streets the GPX follows…';
-      const points = path.map(point => point.p);
-      const timeout = setTimeout(() => check.abort(), 4500);
-      try {
-        const roads = await engine.fetchWays(points, check.signal);
-        if (demoStreetCheck !== check) return;
-        demoStreetCache = {path, names:engine.trackNames(points, roads), estimated:false};
-      } catch {
-        if (demoStreetCheck !== check) return;
-        demoStreetCache = {path, names:demoSavedStreetNames(points, engine), estimated:true};
-      } finally {
-        clearTimeout(timeout);
-        if (demoStreetCheck === check) {
-          demoStreetCheck = null;
-          playDemo.disabled = false;
-        }
-      }
+    if (demoQueueCache?.path !== navPath) {
+      const engine = globalThis.RBNamedEngine;
+      const names = demoSavedStreetNames(navPath.map(point => point.p), engine);
+      demoQueueCache = {path:navPath, ...demoStopPositions(names, engine.streetName)};
     }
-    const {names, estimated} = demoStreetCache;
-    const {queue, unmatched} = demoStopPositions(names, engine.streetName, estimated);
+    const {queue, unmatched} = demoQueueCache;
     const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
     if (queue.length <= 3) notOut.delete(0);
     if (queue.length === 1) notOut.clear();
