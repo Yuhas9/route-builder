@@ -1493,15 +1493,22 @@ document.addEventListener('visibilitychange',()=>{
 const playback = document.createElement('section');
 playback.id = 'rdPlayback';
 playback.setAttribute('aria-label', 'GPX demo playback');
-playback.innerHTML = '<button type="button">Play GPX Demo</button><button type="button" disabled>Reset Demo</button><label>Speed <select><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label><form id="rdJumpForm" novalidate><input type="number" inputmode="numeric" min="1" step="1" aria-label="Stop number" placeholder="Stop #"><button type="submit">Jump to stop</button></form><span role="status"></span>';
+playback.innerHTML = '<button type="button">Play GPX Demo</button><button type="button" disabled>Reset Demo</button><label>Speed <select><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label><label><input type="checkbox"> Follow Truck</label><form id="rdJumpForm" novalidate><input type="number" inputmode="numeric" min="1" step="1" aria-label="Stop number" placeholder="Stop #"><button type="submit">Jump to stop</button></form><span role="status"></span>';
 root.querySelector('.rdHead').after(playback);
-const [playDemo, resetDemo, speedControl, jumpForm, demoStatus] = playback.children;
+const [playDemo, resetDemo, speedControl, followControl, jumpForm, demoStatus] = playback.children;
 const jumpNumber = jumpForm.querySelector('input');
 const demoSpeed = speedControl.querySelector('select');
+const demoFollow = followControl.querySelector('input');
 let demoRun = null;
 let demoTruck = null;
 let demoFrame = 0;
 let demoQueueCache = null;
+
+demoFollow.onchange = () => {
+  if (demoFollow.checked && demoTruck && dm) {
+    dm.panTo(demoTruck.getLatLng(), {animate:false});
+  }
+};
 
 function clearDemoPlayback() {
   cancelAnimationFrame(demoFrame);
@@ -1617,7 +1624,9 @@ function demoStopPositions(names, streetName) {
 function moveDemoTruck(position) {
   const point = pointAt(position);
   demoTruck.setLatLng(point);
-  if (!dm.getBounds().pad(-0.35).contains(point)) dm.panTo(point, {animate:false});
+  if (demoFollow.checked && !dm.getBounds().pad(-0.35).contains(point)) {
+    dm.panTo(point, {animate:false});
+  }
 }
 
 function demoStage(stage, duration, message) {
@@ -1644,7 +1653,12 @@ function demoTick(now) {
   if (!run?.playing || !dm) return;
   run.elapsed += run.lastFrame === null ? 0 : Math.min(100, now - run.lastFrame) * Number(demoSpeed.value);
   run.lastFrame = now;
-  const fraction = Math.min(1, run.elapsed / run.duration);
+  // Keep the stop and its result visible at higher playback speeds.
+  const minimumDisplayTime = run.stage === 'stop' ? 250 : 350;
+  const duration = run.stage === 'drive'
+    ? run.duration
+    : Math.max(run.duration, minimumDisplayTime * Number(demoSpeed.value));
+  const fraction = Math.min(1, run.elapsed / duration);
   const stop = run.queue[run.next];
   if (run.stage === 'drive') moveDemoTruck(run.position + fraction * (run.target - run.position));
   if (run.stage === 'result') moveDemoTruck(run.position + fraction * (run.departure - run.position));
@@ -1660,7 +1674,6 @@ function demoTick(now) {
           (run.unmatched ? ' · ' + run.unmatched + ' without a nearby GPX match' : '');
         return;
       }
-      dm.panTo(demoTruck.getLatLng(), {animate:false});
       demoStage('stop', 2700, 'Stopped at #' + (stop.index + 1) + ' · ' + (stops[stop.index].address || 'Unnamed stop'));
     } else if (run.stage === 'stop') {
       const result = run.notOut.has(run.next) ? 'Not Out' : 'Complete';
@@ -1704,7 +1717,7 @@ function startDemoAt(next, position) {
   demoRun = {queue, unmatched, notOut, next, position};
   const point = pointAt(position);
   demoTruck = L.circleMarker(point, {radius:9,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1,interactive:false}).addTo(dm);
-  dm.setView(point, 17);
+  if (demoFollow.checked) dm.panTo(point, {animate:false});
   demoApproach();
   resumeDemo();
 }
