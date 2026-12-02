@@ -1557,36 +1557,55 @@ function demoSavedStreetNames(points, engine) {
 
 function demoStopPositions(names, streetName, estimated) {
   const segmentsByStreet = new Map();
+  const unnamed = [];
   names.forEach((name, index) => {
-    if (!name) return;
+    if (!name) {
+      unnamed.push(index);
+      return;
+    }
     if (!segmentsByStreet.has(name)) segmentsByStreet.set(name, []);
     segmentsByStreet.get(name).push(index);
   });
-  return stops.flatMap((stop, index) => {
-    if (!valid(stop)) return [];
-    const segments = segmentsByStreet.get(streetName(stop.address));
-    if (!segments) return [];
 
-    const preferred = manualMatch(index);
-    let best = null;
+  function findPass(stop, segments, after, maxDistance) {
     let closestDistance = Infinity;
+    const rightPasses = [];
     for (const j of segments) {
       const a = navPath[j], b = navPath[j + 1];
-      const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
-      if (projection.d > (estimated ? 32 : 65)) continue;
       const length = b.s - a.s;
+      if (b.s < after - 3) continue;
+      const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
+      if (projection.d > maxDistance) continue;
+      const position = a.s + projection.t * length;
+      if (position < after - 3) continue;
       const sideMeters = projection.cross * 111195 ** 2 / length;
       const beyondSegment = Math.sqrt(Math.max(0, projection.d ** 2 - sideMeters ** 2));
       if (beyondSegment > 8) continue;
       closestDistance = Math.min(closestDistance, projection.d);
       // Negative cross product is the truck's right in GPX travel order.
-      if (sideMeters >= -0.5) continue;
-      const position = a.s + projection.t * length;
-      const score = projection.d + (preferred !== null && Math.abs(position - preferred) > 15 ? 2 : 0);
-      if (!best || score < best.score) best = {index, position, score};
+      if (sideMeters < -0.5) rightPasses.push({position, distance:projection.d});
     }
-    return best && best.score <= closestDistance + 5 ? [best] : [];
-  }).sort((a, b) => a.position - b.position || a.index - b.index);
+    return rightPasses.find(pass => pass.distance <= closestDistance + 5)?.position;
+  }
+
+  const queue = [];
+  for (const [index, stop] of stops.entries()) {
+    const name = streetName(stop.address);
+    const after = queue.at(-1)?.position ?? 0;
+    let position;
+    if (valid(stop) && name) {
+      const segments = segmentsByStreet.get(name) || [];
+      position = findPass(stop, segments, after, estimated ? 32 : 65);
+      // An isolated address may have no usable street label in the saved data.
+      // Only accept a close right-side match on a segment without a competing name.
+      if (position === undefined && !segments.length) {
+        position = findPass(stop, unnamed, after, 25);
+      }
+    }
+    if (position === undefined) return {queue, blocked:index};
+    queue.push({index, position:Math.max(after, position)});
+  }
+  return {queue, blocked:null};
 }
 
 function moveDemoTruck(position) {
@@ -1598,6 +1617,15 @@ function moveDemoTruck(position) {
 function demoStage(stage, duration, message) {
   Object.assign(demoRun, {stage, duration, elapsed:0});
   demoStatus.textContent = message;
+}
+
+function showDemoBlocked(index) {
+  selected = index;
+  preview = null;
+  render();
+  reveal();
+  demoStatus.textContent = 'Can’t match stop #' + (index + 1) + ' · ' +
+    (stops[index].address || 'Unnamed stop') + ' · No forward right-side GPX match';
 }
 
 function demoApproach() {
@@ -1647,6 +1675,13 @@ function demoTick(now) {
     } else {
       run.position = run.departure;
       run.next++;
+      if (run.next === run.queue.length && run.blocked !== null) {
+        run.playing = false;
+        playDemo.textContent = 'Replay GPX Demo';
+        playback.classList.remove('rd-playing-demo');
+        showDemoBlocked(run.blocked);
+        return;
+      }
       demoApproach();
     }
   }
@@ -1695,11 +1730,15 @@ playDemo.onclick = async () => {
       }
     }
     const {names, estimated} = demoStreetCache;
-    const queue = demoStopPositions(names, engine.streetName, estimated);
+    const {queue, blocked} = demoStopPositions(names, engine.streetName, estimated);
+    if (!queue.length && blocked !== null) {
+      showDemoBlocked(blocked);
+      return;
+    }
     const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
     if (queue.length <= 3) notOut.delete(0);
     if (queue.length === 1) notOut.clear();
-    demoRun = {queue, notOut, next:0, position:0};
+    demoRun = {queue, blocked, notOut, next:0, position:0};
     demoTruck = L.circleMarker(navPath[0].p, {radius:9,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1,interactive:false}).addTo(dm);
     dm.setView(navPath[0].p, 17);
     demoApproach();
