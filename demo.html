@@ -1386,7 +1386,7 @@ function navUpdateCore(){const panel=el('rdNavPanel');panel.hidden=!navOn;el('rd
 let orientation='heading',autoCenter=true,autoZoom=false,rotationFrame=0,lastViewKey='',inspectingStop=false;
 function rotReady(){return dm&&typeof dm.setBearing==='function'&&dm.options.rotate;}
 function rotateTo(deg,smooth=true){if(!rotReady())return;cancelAnimationFrame(rotationFrame);const from=dm.getBearing(),delta=((deg-from+540)%360)-180;const start=performance.now();if(!smooth||Math.abs(delta)<2){dm.setBearing(deg);return;}function tick(now){if(!rotReady())return;const t=Math.min(1,(now-start)/260);dm.setBearing(from+delta*(1-(1-t)**3));if(t<1)rotationFrame=requestAnimationFrame(tick);}rotationFrame=requestAnimationFrame(tick);}
-function pointAt(s){if(!navPath.length)return null;s=Math.max(0,Math.min(navPath.at(-1).s,s));let j=navPath.findIndex(x=>x.s>=s);if(j<=0)return navPath[0].p;const a=navPath[j-1],b=navPath[j],t=(s-a.s)/(b.s-a.s);return [a.p[0]+(b.p[0]-a.p[0])*t,a.p[1]+(b.p[1]-a.p[1])*t];}
+function pointAt(s){if(!navPath.length)return null;s=Math.max(0,Math.min(navPath.at(-1).s,s));let j=0,end=navPath.length-1;while(j<end){const mid=(j+end)>>1;if(navPath[mid].s<s)j=mid+1;else end=mid;}if(j<=0)return navPath[0].p;const a=navPath[j-1],b=navPath[j],t=(s-a.s)/(b.s-a.s);return [a.p[0]+(b.p[0]-a.p[0])*t,a.p[1]+(b.p[1]-a.p[1])*t];}
 function headingAt(s,end){if(!Number.isFinite(s)||navPath.length<2)return null;const a=pointAt(s),b=pointAt(Math.min(navPath.at(-1).s,Math.max(s+3,Math.min(s+15,end??Infinity))));let p=a,q=b;if(navDist(a,b)<2){p=pointAt(Math.max(0,s-12));q=a;}if(navDist(p,q)<1)return null;return Math.atan2((q[1]-p[1])*Math.cos((p[0]+q[0])*Math.PI/360),q[0]-p[0])*180/Math.PI;}
 function orientationUI(){el('rdOrientation').textContent=orientation==='heading'?'Heading up':orientation==='north'?'North up':'Free rotate';el('rdOrientation').disabled=!rotReady();el('rdRotateL').disabled=el('rdRotateR').disabled=!rotReady();el('rdAutoCenter').textContent=inspectingStop?'Resume center':autoCenter?'Center: on':'Center: off';el('rdAutoZoom').textContent=autoZoom?'Zoom: auto':'Zoom: manual';}
 function orientUpdate(){if(!dm)return;orientationUI();if(inspectingStop||!rotReady())return;if(orientation==='north'){if(Math.abs(dm.getBearing())>0.1)rotateTo(0);return;}if(orientation!=='heading'||!navOn)return;let h=null,k='';if(manual){const leg=manualLeg();if(leg.error){const st=stops[selected],key='uncertain:'+selected;if(autoCenter&&lastViewKey!==key&&st&&valid(st)){lastViewKey=key;dm.setView([st.lat,st.lon],autoZoom?18:Math.max(17,dm.getZoom()),{animate:false});}return;}const s=manualIndex?leg.turns[manualIndex-1].s:leg.start;h=headingAt(s,leg.end);k='m:'+selected+':'+manualIndex+':'+s;if(autoCenter&&k!==lastViewKey){const p=pointAt(s);if(p)dm.setView(p,autoZoom?18:Math.max(17,dm.getZoom()),{animate:false});}}else if(navFix&&Number.isFinite(navLast)){h=headingAt(navLast);k='g:'+Math.round(navLast/8);}if(k&&k!==lastViewKey){lastViewKey=k;if(h!==null)rotateTo(-h);}}
@@ -1558,6 +1558,12 @@ function demoSavedStreetNames(points, engine) {
 function demoStopPositions(names, streetName, estimated) {
   const segmentsByStreet = new Map();
   const unnamed = [];
+  const inferredStreets = new Map();
+  const headings = names.map((_, j) => {
+    const a = pointAt(navPath[j].s - 12);
+    const b = pointAt(navPath[j + 1].s + 12);
+    return Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]);
+  });
   names.forEach((name, index) => {
     if (!name) {
       unnamed.push(index);
@@ -1572,57 +1578,69 @@ function demoStopPositions(names, streetName, estimated) {
     const rightPasses = [];
     for (const j of segments) {
       const a = navPath[j], b = navPath[j + 1];
-      const length = b.s - a.s;
       if (b.s < after - 3) continue;
       const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
       if (projection.d > maxDistance) continue;
-      const position = a.s + projection.t * length;
+      const position = a.s + projection.t * (b.s - a.s);
       if (position < after - 3) continue;
-      const sideMeters = projection.cross * 111195 ** 2 / length;
-      const beyondSegment = Math.sqrt(Math.max(0, projection.d ** 2 - sideMeters ** 2));
-      if (beyondSegment > 8) continue;
+      const lat = a.p[0] + projection.t * (b.p[0] - a.p[0]);
+      const lon = a.p[1] + projection.t * (b.p[1] - a.p[1]);
+      const east = (stop.lon - lon) * Math.cos(lat * Math.PI / 180);
+      const north = stop.lat - lat;
+      const sideMeters = (Math.sin(headings[j]) * north - Math.cos(headings[j]) * east) * 111195;
+      const alongMeters = (Math.cos(headings[j]) * north + Math.sin(headings[j]) * east) * 111195;
+      if (Math.abs(alongMeters) > 18) continue;
       closestDistance = Math.min(closestDistance, projection.d);
-      // Negative cross product is the truck's right in GPX travel order.
       if (sideMeters < -0.5) rightPasses.push({position, segment:j, distance:projection.d});
     }
     return rightPasses.find(pass => pass.distance <= closestDistance + 5);
   }
 
-  function continuingStreet(name, previous) {
-    if (previous?.name !== name) return [];
-    const start = navPath[previous.segment];
-    const end = navPath[previous.segment + 1];
-    const heading = Math.atan2(end.p[1] - start.p[1], end.p[0] - start.p[0]);
+  function continuingPass(stop, name, previous) {
+    if (previous?.name !== name) return;
+    const origin = previous.stop;
+    const lat = stop.lat - origin.lat;
+    const lon = (stop.lon - origin.lon) * Math.cos(origin.lat * Math.PI / 180);
+    const direction = Math.atan2(lon, lat);
+    if (Math.cos(direction - headings[previous.segment]) < 0.85) return;
+
     const segments = [];
     for (let j = previous.segment; j < names.length; j++) {
-      const a = navPath[j], b = navPath[j + 1];
-      if (a.s - previous.position > 550 || (names[j] && names[j] !== name)) break;
-      const direction = Math.atan2(b.p[1] - a.p[1], b.p[0] - a.p[0]);
-      if (Math.cos(direction - heading) < Math.cos(Math.PI / 6)) break;
+      if (navPath[j].s - previous.position > 850 || Math.cos(headings[j] - direction) < 0.8) break;
       segments.push(j);
     }
-    return segments;
+    return findPass(stop, segments, previous.position, 90);
   }
 
   const queue = [];
   let previous;
+  let unmatched = 0;
   for (const [index, stop] of stops.entries()) {
     const name = streetName(stop.address);
     const after = previous?.position ?? 0;
     let pass;
     if (valid(stop) && name) {
       const segments = segmentsByStreet.get(name) || [];
-      const continuing = findPass(stop, continuingStreet(name, previous), after, 65);
-      const named = findPass(stop, segments, after, estimated ? 32 : 65);
+      const continuing = continuingPass(stop, name, previous);
+      const named = findPass(stop, segments, after, estimated ? 40 : 65);
       pass = continuing && (!named || continuing.position < named.position) ? continuing : named;
-      // An isolated address may have no usable street label in the saved data.
-      if (!pass && !segments.length) pass = findPass(stop, unnamed, after, 25);
+      if (!pass && !segments.length) {
+        pass = findPass(stop, unnamed.filter(j => !inferredStreets.has(j) || inferredStreets.get(j) === name), after, 25);
+      }
+      if (pass && pass === continuing) {
+        for (let j = previous.segment; j <= pass.segment; j++) {
+          if (!names[j]) inferredStreets.set(j, name);
+        }
+      }
     }
-    if (!pass) return {queue, blocked:index};
-    previous = {name, segment:pass.segment, position:Math.max(after, pass.position)};
+    if (!pass) {
+      unmatched++;
+      continue;
+    }
+    previous = {name, stop, segment:pass.segment, position:Math.max(after, pass.position)};
     queue.push({index, position:previous.position});
   }
-  return {queue, blocked:null};
+  return {queue, unmatched};
 }
 
 function moveDemoTruck(position) {
@@ -1634,15 +1652,6 @@ function moveDemoTruck(position) {
 function demoStage(stage, duration, message) {
   Object.assign(demoRun, {stage, duration, elapsed:0});
   demoStatus.textContent = message;
-}
-
-function showDemoBlocked(index) {
-  selected = index;
-  preview = null;
-  render();
-  reveal();
-  demoStatus.textContent = 'Can’t match stop #' + (index + 1) + ' · ' +
-    (stops[index].address || 'Unnamed stop') + ' · No forward right-side GPX match';
 }
 
 function demoApproach() {
@@ -1675,7 +1684,7 @@ function demoTick(now) {
         run.playing = false;
         playDemo.textContent = 'Replay GPX Demo';
         playback.classList.remove('rd-playing-demo');
-        demoStatus.textContent = 'Demo finished · ' + states.filter(state => state === 'Pending').length + ' pending';
+        demoStatus.textContent = 'Demo finished · ' + run.unmatched + ' stops left pending without a right-side match';
         return;
       }
       dm.panTo(demoTruck.getLatLng(), {animate:false});
@@ -1692,13 +1701,6 @@ function demoTick(now) {
     } else {
       run.position = run.departure;
       run.next++;
-      if (run.next === run.queue.length && run.blocked !== null) {
-        run.playing = false;
-        playDemo.textContent = 'Replay GPX Demo';
-        playback.classList.remove('rd-playing-demo');
-        showDemoBlocked(run.blocked);
-        return;
-      }
       demoApproach();
     }
   }
@@ -1747,15 +1749,11 @@ playDemo.onclick = async () => {
       }
     }
     const {names, estimated} = demoStreetCache;
-    const {queue, blocked} = demoStopPositions(names, engine.streetName, estimated);
-    if (!queue.length && blocked !== null) {
-      showDemoBlocked(blocked);
-      return;
-    }
+    const {queue, unmatched} = demoStopPositions(names, engine.streetName, estimated);
     const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
     if (queue.length <= 3) notOut.delete(0);
     if (queue.length === 1) notOut.clear();
-    demoRun = {queue, blocked, notOut, next:0, position:0};
+    demoRun = {queue, unmatched, notOut, next:0, position:0};
     demoTruck = L.circleMarker(navPath[0].p, {radius:9,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1,interactive:false}).addTo(dm);
     dm.setView(navPath[0].p, 17);
     demoApproach();
