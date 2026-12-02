@@ -1529,7 +1529,33 @@ function resetDemoProgress() {
   render();
 }
 
-function demoStopPositions(names, streetName) {
+function demoSavedStreetNames(points, engine) {
+  const streets = new Map();
+  for (const stop of stops) {
+    if (!valid(stop)) continue;
+    const name = engine.streetName(stop.address);
+    const number = parseInt(stop.address, 10);
+    if (!name || !Number.isFinite(number)) continue;
+    const key = name + '|' + number % 2;
+    if (!streets.has(key)) streets.set(key, []);
+    streets.get(key).push({name, number, lat:stop.lat, lon:stop.lon});
+  }
+
+  // Nearby addresses on the same side give a local street direction.
+  const ways = [];
+  for (const addresses of streets.values()) {
+    addresses.sort((a, b) => a.number - b.number);
+    for (let i = 1; i < addresses.length; i++) {
+      const a = addresses[i - 1], b = addresses[i];
+      const gap = navDist([a.lat, a.lon], [b.lat, b.lon]);
+      if (a.number === b.number || gap < 6 || gap > 75) continue;
+      ways.push({tags:{name:a.name}, geometry:[a, b]});
+    }
+  }
+  return engine.trackNames(points, ways);
+}
+
+function demoStopPositions(names, streetName, estimated) {
   const segmentsByStreet = new Map();
   names.forEach((name, index) => {
     if (!name) return;
@@ -1546,7 +1572,7 @@ function demoStopPositions(names, streetName) {
     for (const j of segments) {
       const a = navPath[j], b = navPath[j + 1];
       const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
-      if (projection.d > 65) continue;
+      if (projection.d > (estimated ? 32 : 65)) continue;
       const position = a.s + projection.t * (b.s - a.s);
       const score = projection.d + (preferred !== null && Math.abs(position - preferred) > 15 ? 2 : 0);
       if (!best || score < best.score) best = {index, position, score};
@@ -1577,7 +1603,7 @@ function demoApproach() {
     reveal();
   }
   const duration = Math.max(1500, Math.min(7500, (run.target - run.position) * 100));
-  demoStage('drive', duration, stop ? 'Driving to stop #' + (stop.index + 1) : 'Continuing to the end of the GPX');
+  demoStage('drive', duration, stop ? 'Driving to stop #' + (stop.index + 1) : run.queue.length ? 'Continuing to the end of the GPX' : 'Following the GPX · no reliable street matches');
 }
 
 function demoTick(now) {
@@ -1643,28 +1669,25 @@ playDemo.onclick = async () => {
       playDemo.disabled = true;
       resetDemo.disabled = false;
       demoStatus.textContent = 'Checking which streets the GPX follows…';
+      const points = path.map(point => point.p);
+      const timeout = setTimeout(() => check.abort(), 4500);
       try {
-        const points = path.map(point => point.p);
         const roads = await engine.fetchWays(points, check.signal);
         if (demoStreetCheck !== check) return;
-        demoStreetCache = {path, names:engine.trackNames(points, roads)};
+        demoStreetCache = {path, names:engine.trackNames(points, roads), estimated:false};
       } catch {
-        if (demoStreetCheck === check) {
-          demoStatus.textContent = 'Street data unavailable. Tap Play GPX Demo to retry.';
-        }
-        return;
+        if (demoStreetCheck !== check) return;
+        demoStreetCache = {path, names:demoSavedStreetNames(points, engine), estimated:true};
       } finally {
+        clearTimeout(timeout);
         if (demoStreetCheck === check) {
           demoStreetCheck = null;
           playDemo.disabled = false;
         }
       }
     }
-    const queue = demoStopPositions(demoStreetCache.names, engine.streetName);
-    if (!queue.length) {
-      demoStatus.textContent = 'No service stops matched the streets on this GPX.';
-      return;
-    }
+    const {names, estimated} = demoStreetCache;
+    const queue = demoStopPositions(names, engine.streetName, estimated);
     const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
     if (queue.length <= 3) notOut.delete(0);
     if (queue.length === 1) notOut.clear();
