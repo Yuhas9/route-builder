@@ -1583,27 +1583,44 @@ function demoStopPositions(names, streetName, estimated) {
       if (beyondSegment > 8) continue;
       closestDistance = Math.min(closestDistance, projection.d);
       // Negative cross product is the truck's right in GPX travel order.
-      if (sideMeters < -0.5) rightPasses.push({position, distance:projection.d});
+      if (sideMeters < -0.5) rightPasses.push({position, segment:j, distance:projection.d});
     }
-    return rightPasses.find(pass => pass.distance <= closestDistance + 5)?.position;
+    return rightPasses.find(pass => pass.distance <= closestDistance + 5);
+  }
+
+  function continuingStreet(name, previous) {
+    if (previous?.name !== name) return [];
+    const start = navPath[previous.segment];
+    const end = navPath[previous.segment + 1];
+    const heading = Math.atan2(end.p[1] - start.p[1], end.p[0] - start.p[0]);
+    const segments = [];
+    for (let j = previous.segment; j < names.length; j++) {
+      const a = navPath[j], b = navPath[j + 1];
+      if (a.s - previous.position > 550 || (names[j] && names[j] !== name)) break;
+      const direction = Math.atan2(b.p[1] - a.p[1], b.p[0] - a.p[0]);
+      if (Math.cos(direction - heading) < Math.cos(Math.PI / 6)) break;
+      segments.push(j);
+    }
+    return segments;
   }
 
   const queue = [];
+  let previous;
   for (const [index, stop] of stops.entries()) {
     const name = streetName(stop.address);
-    const after = queue.at(-1)?.position ?? 0;
-    let position;
+    const after = previous?.position ?? 0;
+    let pass;
     if (valid(stop) && name) {
       const segments = segmentsByStreet.get(name) || [];
-      position = findPass(stop, segments, after, estimated ? 32 : 65);
+      const continuing = findPass(stop, continuingStreet(name, previous), after, 65);
+      const named = findPass(stop, segments, after, estimated ? 32 : 65);
+      pass = continuing && (!named || continuing.position < named.position) ? continuing : named;
       // An isolated address may have no usable street label in the saved data.
-      // Only accept a close right-side match on a segment without a competing name.
-      if (position === undefined && !segments.length) {
-        position = findPass(stop, unnamed, after, 25);
-      }
+      if (!pass && !segments.length) pass = findPass(stop, unnamed, after, 25);
     }
-    if (position === undefined) return {queue, blocked:index};
-    queue.push({index, position:Math.max(after, position)});
+    if (!pass) return {queue, blocked:index};
+    previous = {name, segment:pass.segment, position:Math.max(after, pass.position)};
+    queue.push({index, position:previous.position});
   }
   return {queue, blocked:null};
 }
