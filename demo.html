@@ -1500,8 +1500,13 @@ const demoSpeed = speedControl.querySelector('select');
 let demoRun = null;
 let demoTruck = null;
 let demoFrame = 0;
+let demoStreetCheck = null;
+let demoStreetCache = null;
 
 function clearDemoPlayback() {
+  demoStreetCheck?.abort();
+  demoStreetCheck = null;
+  playDemo.disabled = false;
   cancelAnimationFrame(demoFrame);
   demoTruck?.remove();
   demoTruck = null;
@@ -1524,22 +1529,29 @@ function resetDemoProgress() {
   render();
 }
 
-function demoStopPositions() {
+function demoStopPositions(names, streetName) {
+  const segmentsByStreet = new Map();
+  names.forEach((name, index) => {
+    if (!name) return;
+    if (!segmentsByStreet.has(name)) segmentsByStreet.set(name, []);
+    segmentsByStreet.get(name).push(index);
+  });
   return stops.flatMap((stop, index) => {
     if (!valid(stop)) return [];
-    let position = manualMatch(index);
-    // Older tracks may lack a verified service pass. Use the closest point for this simulation.
-    if (position === null) {
-      let distance = 65;
-      for (let j = 1; j < navPath.length; j++) {
-        const a = navPath[j - 1], b = navPath[j];
-        const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
-        if (projection.d >= distance) continue;
-        distance = projection.d;
-        position = a.s + projection.t * (b.s - a.s);
-      }
+    const segments = segmentsByStreet.get(streetName(stop.address));
+    if (!segments) return [];
+
+    const preferred = manualMatch(index);
+    let best = null;
+    for (const j of segments) {
+      const a = navPath[j], b = navPath[j + 1];
+      const projection = optProjection([stop.lat, stop.lon], a.p, b.p);
+      if (projection.d > 65) continue;
+      const position = a.s + projection.t * (b.s - a.s);
+      const score = projection.d + (preferred !== null && Math.abs(position - preferred) > 15 ? 2 : 0);
+      if (!best || score < best.score) best = {index, position, score};
     }
-    return position === null ? [] : [{index, position: Math.min(position, navPath.at(-1).s)}];
+    return best ? [best] : [];
   }).sort((a, b) => a.position - b.position || a.index - b.index);
 }
 
@@ -1607,7 +1619,7 @@ function demoTick(now) {
   demoFrame = requestAnimationFrame(demoTick);
 }
 
-playDemo.onclick = () => {
+playDemo.onclick = async () => {
   if (demoRun?.playing) {
     demoRun.playing = false;
     cancelAnimationFrame(demoFrame);
@@ -1623,9 +1635,34 @@ playDemo.onclick = () => {
     manual = false;
     navOn = false;
     resetDemoProgress();
-    const queue = demoStopPositions();
+    const engine = globalThis.RBNamedEngine;
+    const path = navPath;
+    if (demoStreetCache?.path !== path) {
+      const check = new AbortController();
+      demoStreetCheck = check;
+      playDemo.disabled = true;
+      resetDemo.disabled = false;
+      demoStatus.textContent = 'Checking which streets the GPX follows…';
+      try {
+        const points = path.map(point => point.p);
+        const roads = await engine.fetchWays(points, check.signal);
+        if (demoStreetCheck !== check) return;
+        demoStreetCache = {path, names:engine.trackNames(points, roads)};
+      } catch {
+        if (demoStreetCheck === check) {
+          demoStatus.textContent = 'Street data unavailable. Tap Play GPX Demo to retry.';
+        }
+        return;
+      } finally {
+        if (demoStreetCheck === check) {
+          demoStreetCheck = null;
+          playDemo.disabled = false;
+        }
+      }
+    }
+    const queue = demoStopPositions(demoStreetCache.names, engine.streetName);
     if (!queue.length) {
-      demoStatus.textContent = 'No service stops could be matched to this GPX.';
+      demoStatus.textContent = 'No service stops matched the streets on this GPX.';
       return;
     }
     const notOut = new Set([0.33, 0.72].map(portion => Math.floor(queue.length * portion)));
