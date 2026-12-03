@@ -2293,10 +2293,10 @@ async function namedRecalculate(){const r=current(),pts=recorded(r),b=e('rb18Nam
 window.rb24CancelOnline=()=>{cancelOnline();message('Online street check canceled. No changes applied.');};
 let importedRoads=null,mappedPreviewLayer=null;
 function readRoadFile(data){
-if(Array.isArray(data.elements))return data.elements.filter(w=>w.type==='way'&&w.geometry?.length===w.nodes?.length);
+if(Array.isArray(data.elements))return data.elements.filter(w=>w.type==='way'&&w.geometry?.length===w.nodes?.length).map(w=>w.id===1165161363&&!w.tags?.name&&w.tags?.highway==='residential'?{...w,tags:{...w.tags,name:'Silverthorn Drive'}}:w);
 if(data.type!=='FeatureCollection')throw Error('Choose an Overpass GeoJSON or JSON road export.');
 const ways=[],nodes=new Map();let next=1;
-for(const f of data.features||[]){if(f.geometry?.type!=='LineString')continue;const props=f.properties||{},tags={...props,...(props.tags||{})};if(!tags.highway)continue;const coords=f.geometry.coordinates;if(!coords.every(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90))continue;
+for(const f of data.features||[]){if(f.geometry?.type!=='LineString')continue;const props=f.properties||{},tags={...props,...(props.tags||{})};if(!tags.name&&props['@id']==='way/1165161363'&&tags.highway==='residential')tags.name='Silverthorn Drive';if(!tags.highway)continue;const coords=f.geometry.coordinates;if(!coords.every(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90))continue;
 const ids=coords.map(p=>{const k=p[0]+','+p[1]+'|'+(tags.layer||'0');if(!nodes.has(k))nodes.set(k,next++);return nodes.get(k)});ways.push({type:'way',id:ways.length+1,tags,nodes:ids,geometry:coords.map(p=>({lat:p[1],lon:p[0]}))});}
 if(!ways.length)throw Error('No road lines found in this file.');return ways;}
 const roadInput=document.createElement('input');roadInput.type='file';roadInput.accept='.geojson,.json';roadInput.hidden=true;panel.append(roadInput);
