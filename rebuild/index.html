@@ -10,9 +10,9 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{color-scheme:dark;font:15px system-ui,sans-serif;background:#102523;color:#ecf4ef;--muted:#a9c0b8;--line:#39524d;--accent:#a9e4af}
-*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number]{background:#233b36;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.primary{background:var(--accent);color:#112a20;border-color:transparent;font-weight:650}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number],input[type=search]{background:#233b36;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.primary{background:var(--accent);color:#112a20;border-color:transparent;font-weight:650}
 .shell{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}header strong{font-size:19px}nav,.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
+main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.pin-house{font-size:10px;color:#152d28;background:#f4fff9;padding:1px 3px;border:1px solid #60766d;border-radius:3px;white-space:nowrap}.leaflet-tooltip.pin-house:before{display:none}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
 @media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(210px,54%) minmax(0,1fr)}.map-wrap{grid-row:1}aside{grid-row:2;padding:11px}header{padding:8px 10px}nav button{min-height:38px;padding:6px 10px}}
 </style>
 </head>
@@ -24,24 +24,25 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button></div>
-<details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button></div>
+<details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
-<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="review">Review flagged stops</button></div>
+<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="review">Review flagged stops</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
+<details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
 <div id="passReview" hidden></div>
-<div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option></select></label></div></div>
+<div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
 </section>
 <section id="driver" hidden>
 <h2 id="next">Next stop</h2>
 <div class="actions"><button id="complete" class="primary">Complete</button><button id="notOut">Not Out</button><button id="skip">Skip</button><button id="undoDriver">Undo</button></div>
 <div class="actions"><button id="gps">Start GPS</button><label><input id="auto" type="checkbox"> Auto-check after stop</label><button id="resetDriver">Reset run</button></div>
-<p id="gpsStatus" class="status"></p>
+<p id="gpsStatus" class="status"></p><button id="startAt" hidden>Start at selected stop</button><button id="resetStart" hidden>Clear selected start</button>
 </section>
 <section id="demo" hidden>
 <h2>Recorded track playback</h2>
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p>
 </section>
-<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option></select><div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
+<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option></select><div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
 </aside>
 <div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="sat" aria-pressed="false">Satellite</button></div></div>
 </main>
@@ -268,7 +269,10 @@ function route(){return routes.find(r=>r.id===active)}
 function fit(){if(map&&line.getBounds().isValid())map.fitBounds(line.getBounds(),{padding:[18,18],maxZoom:17})}
 function rows(){return (route()?.stops||[]).map((stop,i)=>({stop,i}));}
 function state(s){return runs[active]?.marks?.[s.id]||'Pending'}
-function nextStop(){return route()?.stops.find(s=>pickup(s)&&state(s)==='Pending')}
+function nextStop(){
+  const stops=route()?.stops||[],start=stops.findIndex(s=>s.id===runs[active]?.start);
+  return stops.slice(Math.max(0,start)).find(s=>pickup(s)&&state(s)==='Pending');
+}
 function clearMotion(){lastFix=null;parkedAt=0;leftAt=0;armedStop=null}
 function placeTruck(point){
   if(!map)return;
@@ -288,12 +292,21 @@ function drawPins(){
     const flag=reviewFlag(stop),focus=stop.id===selected||stop===upcoming;
     const cls=numbers?'pin':'pin-dot';
     const icon=L.divIcon({className:cls+(flag?' '+cls+'-warning':'')+(focus?' pin-active':''),html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
-    L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus?1000:0}).on('click',()=>{if(drawn||placingPin)return;choose(stop);}).addTo(pins);
+    const marker=L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus?1000:0}).on('click',()=>{if(drawn||placingPin)return;choose(stop);}).addTo(pins);
+    const house=String(stop.address||'').match(/^\s*(\d+[A-Za-z]?)(?:\s|$)/)?.[1];
+    if(map.getZoom()>=19&&$('houseNumbers').checked&&house){
+      const label=document.createElement('span');label.textContent=house;
+      marker.bindTooltip(label,{permanent:true,direction:'right',offset:[13,0],className:'pin-house'});
+    }
   });
 }
 function showList(){
-  const filter=$('filter').value;
-  const list=rows().filter(({stop})=>filter==='review'?reviewFlag(stop):filter==='pending'?pickup(stop)&&state(stop)==='Pending':true);
+  const filter=$('filter').value,search=$('stopSearch').value.trim().toLowerCase(),byNumber=/^#?\d+$/.test(search);
+  const list=rows().filter(({stop,i})=>{
+    if(filter==='review'&&!reviewFlag(stop)||filter==='pending'&&(!pickup(stop)||state(stop)!=='Pending'))return false;
+    const address=String(stop.address||'').toLowerCase();
+    return !search||(byNumber&&i+1===Number(search.replace('#','')))||address.includes(search);
+  });
   const last=Math.max(0,Math.ceil(list.length/30)-1);
   page=Math.max(0,Math.min(page,last));
   $('stops').replaceChildren(...list.slice(page*30,page*30+30).map(({stop,i})=>{
@@ -308,24 +321,40 @@ function showList(){
   $('page').textContent=list.length?String(page+1)+' / '+String(last+1):'0 stops';
 }
 function choose(s){
+  if(s.id!==selected){placingPin=false;clearReview();}
   selected=s.id;
   if(map&&valid(pin(s)))map.panTo(pin(s));
   const i=route().stops.indexOf(s);
   $('stopEditor').hidden=false;$('editStopLabel').textContent=s.address||'Unnamed stop';
   $('moveNumber').value=i+1;$('moveNumber').max=route().stops.length;
-  $('pickupSide').value=s.pickupMode||'right';
-  showList();drawPins();
+  $('pickupSide').value=s.bothSidesSinglePass?'both':s.pickupMode||'right';
+  $('excludeStop').textContent=s.serviceState==='excluded'?'Include stop':'Exclude stop';
+  updateStartButtons();showList();drawPins();
 }
 function refresh(){
   const r=route(),next=nextStop();
   $('route').replaceChildren(...routes.map(item=>new Option(item.name,item.id)));
   $('route').value=active||'';
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'Import a backup, GPX, or CSV to begin.';
-  for(const id of ['rename','remove','replaceTrack','draw','exportGPX','sequence','review'])$(id).disabled=!r;
+  for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   for(const id of ['complete','notOut','skip'])$(id).disabled=!next;
   $('next').textContent=next?(r.stops.indexOf(next)+1)+'. '+(next.address||'Unnamed stop')+(reviewFlag(next)?' · Check pass':''):'No pending confirmed pickups';
   $('play').disabled=!r||r.points.length<2;
-  showList();drawPins();
+  updateStartButtons();showEstimate();showList();drawPins();
+}
+function updateStartButtons(){
+  $('startAt').hidden=mode!=='driver'||!route()?.stops.some(s=>s.id===selected&&pickup(s)&&state(s)==='Pending');
+  $('resetStart').hidden=mode!=='driver'||!runs[active]?.start;
+}
+function showEstimate(){
+  const r=route();
+  const speed=$('estimateSpeed').valueAsNumber,pickupSeconds=$('estimatePickup').valueAsNumber,extra=$('estimateExtra').valueAsNumber;
+  if(!r||!Number.isFinite(speed)||speed<=0||!Number.isFinite(pickupSeconds)||pickupSeconds<0||!Number.isFinite(extra)||extra<0){
+    $('estimate').textContent=r?'Enter a driving speed and pickup time.':'';return;
+  }
+  const miles=(pathDistance.at(-1)||0)/1609.344,stops=r.stops.filter(pickup).length;
+  const minutes=Math.round(miles/speed*60+stops*pickupSeconds/60+extra);
+  $('estimate').textContent=miles.toFixed(1)+' miles · '+stops+' confirmed pickups · about '+Math.floor(minutes/60)+' hr '+minutes%60+' min';
 }
 function resetView(){
   halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';
@@ -335,7 +364,7 @@ function resetView(){
   drawn=null;placingPin=false;selected=null;page=0;$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
 }
 function select(id,refit=true){
-  resetView();active=id;
+  resetView();active=id;$('stopSearch').value='';
   const r=route(),points=r?.points||[];
   pathDistance=points.reduce((a,p,i)=>{a.push(i?a[i-1]+dist(points[i-1],p):0);return a},[]);
   if(map){line.setLatLngs(points);drawing.setLatLngs([]);if(refit)fit();}
@@ -345,7 +374,7 @@ async function saveRoute(r,{open=false,message='Saved on this device.'}={}){
   const found=routes.some(x=>x.id===r.id);
   await write(found?[['route:'+r.id,r]]:[['route:'+r.id,r],['order',[...routes.map(x=>x.id),r.id]]]);
   if(found)routes=routes.map(x=>x.id===r.id?r:x);else routes.push(r);
-  if(open)select(r.id);else refresh();
+  if(open)select(r.id);else{clearReview();refresh();}
   msg(message);
 }
 function normalize(r){
@@ -439,6 +468,12 @@ $('exportGPX').onclick=()=>{
   const track=r.points.map(([lat,lon])=>'<trkpt lat="'+lat+'" lon="'+lon+'"/>').join('');
   exportFile(r.name.replace(/[^a-z0-9 -]/gi,'-')+'.gpx','<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Route Builder" xmlns="http://www.topografix.com/GPX/1/1">'+waypoints+(track?'<trk><name>'+esc(r.name)+'</name><trkseg>'+track+'</trkseg></trk>':'')+'</gpx>','application/gpx+xml');
 };
+$('exportCSV').onclick=()=>{
+  const r=route();
+  const csvCell=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+  const data=[['Order','Address','Latitude','Longitude','Status','Pickup Side','Permanent','Needs Review'],...r.stops.map((s,i)=>[i+1,s.address,s.lat,s.lon,s.status||'Pending',s.bothSidesSinglePass?'both':s.pickupMode||'right',!!s.permanent,!!reviewFlag(s)])];
+  exportFile(r.name.replace(/[^a-z0-9 -]/gi,'-')+'-stops.csv',data.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv');
+};
 $('route').onchange=e=>select(e.target.value);
 $('rename').onclick=safe(async()=>{const r=route(),name=prompt('Route name',r.name)?.trim();if(name)await saveRoute({...r,name})});
 $('remove').onclick=safe(async()=>{
@@ -472,7 +507,33 @@ $('movePin').onclick=()=>{
   if(!map){msg('Pin placement needs the map.');return;}
   placingPin=true;msg('Tap the map to place the selected customer pin.');
 };
-$('pickupSide').onchange=editedStop((r,s)=>({...r,stops:r.stops.map(x=>x===s?changedPass(s,{pickupMode:$('pickupSide').value,bothSidesSinglePass:false}):x)}));
+$('pickupSide').onchange=editedStop((r,s)=>{
+  const side=$('pickupSide').value;
+  return {...r,stops:r.stops.map(x=>x===s?changedPass(s,{pickupMode:side==='both'?'either':side,bothSidesSinglePass:side==='both'}):x)};
+});
+$('excludeStop').onclick=safe(async()=>{
+  const r=route(),s=r?.stops.find(x=>x.id===selected);
+  if(!s)return;
+  const serviceState=s.serviceState==='excluded'?'confirmed':'excluded';
+  await saveRoute({...r,stops:r.stops.map(x=>x===s?{...s,serviceState}:x)});
+  $('excludeStop').textContent=serviceState==='excluded'?'Include stop':'Exclude stop';
+});
+$('addStop').onclick=safe(async()=>{
+  const r=route(),address=prompt('Customer address')?.trim();
+  if(!address)return;
+  const stop={id:uid(),address,lat:null,lon:null,serviceState:'confirmed',pickupMode:'right',status:'Pending',streetOrderReview:true};
+  await saveRoute({...r,stops:[...r.stops,stop]});
+  choose(stop);
+  if(map){placingPin=true;msg('Tap the map to place the new stop.');}
+});
+$('confirmAll').onclick=safe(async()=>{
+  const r=route(),count=r.stops.filter(s=>s.serviceState!=='excluded'&&(!s.permanent||s.serviceState!=='confirmed')).length;
+  if(!count){msg('All included stops are already permanent.');return;}
+  if(!confirm('Confirm '+count+' additional stops as permanent customer pickups? Only do this if they are on your customer list.'))return;
+  const stops=r.stops.map(s=>s.serviceState==='excluded'?s:{...s,serviceState:'confirmed',permanent:true});
+  const flagged=stops.filter(reviewFlag).length;
+  await saveRoute({...r,stops},{message:count+' stops made permanent. '+flagged+' stops still need their recorded pass or location checked.'});
+});
 $('confirmStop').onclick=editedStop((r,s)=>({...r,stops:r.stops.map(x=>x===s?{...s,serviceState:'confirmed',permanent:true}:x)}));
 $('move').onclick=editedStop((r,s)=>{
   const n=Number($('moveNumber').value),stops=r.stops.filter(x=>x!==s);
@@ -517,8 +578,7 @@ function eligiblePasses(r,s){
   return passes;
 }
 function openReview(s){
-  clearReview();
-  const r=route();choose(s);
+  const r=route();choose(s);clearReview();
   $('passReview').hidden=false;
   const title=document.createElement('p');
   title.textContent=s.rbMatchReason||'Check the pickup location and travel direction.';
@@ -538,6 +598,7 @@ function openReview(s){
   };
   picker.onchange=preview;
   approve.onclick=safe(async()=>{
+    if(route()!==r||!reviewOptions.length){clearReview();throw Error('Route changed. Open this stop for review again.');}
     const {i,q}=reviewOptions[Number(picker.value)];
     const rb20Pass={j:i,segment:JSON.stringify([r.points[i],r.points[i+1]]),lat:s.lat,lon:s.lon,address:s.address,pickupMode:s.pickupMode,both:!!s.bothSidesSinglePass};
     await saveRoute({...r,stops:r.stops.map(x=>x===s?{...s,rb20Pass,gpxSequence:i+q.t,streetOrderReview:false,rbMatchReason:'Driver-confirmed recorded pass'}:x)},{message:'Pass saved. Sequence again to apply it to the stop order.'});
@@ -556,7 +617,7 @@ async function mark(value,expected=nextStop()){
   marking=true;
   const id=active,old=runs[id]||{marks:{},history:[]};
   try{
-    const updated={marks:{...old.marks,[expected.id]:value},history:[...old.history,expected.id]};
+    const updated={...old,marks:{...old.marks,[expected.id]:value},history:[...old.history,expected.id]};
     await write([['run:'+id,updated]]);runs[id]=updated;
     if(active===id){clearMotion();refresh();$('gpsStatus').textContent=value+' saved on this device.';}
   }finally{marking=false}
@@ -568,7 +629,7 @@ $('undoDriver').onclick=safe(async()=>{
   const id=active,old=runs[id];if(!old?.history.length||marking)return;
   marking=true;
   try{
-    const updated={marks:{...old.marks},history:old.history.slice(0,-1)};
+    const updated={...old,marks:{...old.marks},history:old.history.slice(0,-1)};
     delete updated.marks[old.history.at(-1)];
     await write([['run:'+id,updated]]);runs[id]=updated;clearMotion();refresh();
   }finally{marking=false}
@@ -578,6 +639,21 @@ $('resetDriver').onclick=safe(async()=>{
   marking=true;
   try{await write([],['run:'+id]);delete runs[id];clearMotion();refresh()}finally{marking=false}
 });
+async function setStart(id,stopId){
+  if(marking)return;
+  marking=true;
+  try{
+    const updated={...(runs[id]||{marks:{},history:[]}),start:stopId};
+    await write([['run:'+id,updated]]);
+    runs[id]=updated;
+    if(active===id){clearMotion();refresh();msg(stopId?'Driver will start at the selected stop. Earlier pickup statuses are unchanged.':'Driver will start at the first pending pickup.');}
+  }finally{marking=false}
+}
+$('startAt').onclick=safe(async()=>{
+  const s=route()?.stops.find(x=>x.id===selected);
+  if(s&&pickup(s)&&state(s)==='Pending')await setStart(active,s.id);
+});
+$('resetStart').onclick=safe(()=>setStart(active,null));
 $('auto').onchange=clearMotion;
 async function locationFix(fix){
   const p=[fix.coords.latitude,fix.coords.longitude],now=fix.timestamp;
@@ -653,6 +729,9 @@ $('sat').onclick=()=>{
   $('sat').setAttribute('aria-pressed',String(switchToSat));
 };
 $('showPins').onchange=drawPins;
+$('houseNumbers').onchange=drawPins;
+$('stopSearch').oninput=()=>{page=0;showList();};
+for(const id of ['estimateSpeed','estimatePickup','estimateExtra'])$(id).oninput=showEstimate;
 $('filter').onchange=()=>{page=0;showList()};
 $('prev').onclick=()=>{page--;showList()};
 $('nextPage').onclick=()=>{page++;showList()};
