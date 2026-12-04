@@ -21,18 +21,18 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <header><strong>Route Builder</strong><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
 <aside>
-<section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><output id="status" class="status" role="status"></output></section>
+<section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
-<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="review">Review flagged stops</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
+<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
 <details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
 <div id="passReview" hidden></div>
-<div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
+<div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="reviewStop">Review this stop</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
 </section>
 <section id="driver" hidden>
-<h2 id="next">Next stop</h2>
+<h2 id="next">Next stop</h2><p id="runCounts" class="muted"></p>
 <div class="actions"><button id="complete" class="primary">Complete</button><button id="notOut">Not Out</button><button id="skip">Skip</button><button id="undoDriver">Undo</button></div>
 <div class="actions"><button id="gps">Start GPS</button><label><input id="auto" type="checkbox"> Auto-check after stop</label><button id="resetDriver">Reset run</button></div>
 <p id="gpsStatus" class="status"></p><button id="startAt" hidden>Start at selected stop</button><button id="resetStart" hidden>Clear selected start</button>
@@ -40,7 +40,7 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <section id="demo" hidden>
 <h2>Recorded track playback</h2>
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
-<label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p>
+<label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p><p id="demoPickups" class="muted"></p>
 </section>
 <section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select>
 <button id="bulkMode" aria-pressed="false">Select multiple pins</button>
@@ -56,7 +56,7 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 </div>
 <dialog id="importDialog"><h2>Import routes</h2><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
 <label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
-<form method="dialog"><button>Done</button></form></dialog>
+<output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
 <input id="fileTrack" type="file" hidden>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -251,7 +251,7 @@ const safe=(work)=>async(...args)=>{
 let routes=[],runs={},active=null,mode='master',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
 let bulk=false,bulkSaving=false;
 const selectedPins=new Set();
-let playback=0,frame=0,lastFrame=0,pathDistance=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null;
+let playback=0,frame=0,lastFrame=0,pathDistance=[],demoSchedule=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null,approachedAt=0;
 let map,street,satellite,line,pins,drawing,passLine;
 if(typeof L!=='undefined'){
   map=L.map('map',{preferCanvas:true}).setView([36.3665,-94.3076],14);
@@ -282,7 +282,7 @@ function nextStop(){
   const stops=route()?.stops||[],start=stops.findIndex(s=>s.id===runs[active]?.start);
   return stops.slice(Math.max(0,start)).find(s=>pickup(s)&&state(s)==='Pending');
 }
-function clearMotion(){lastFix=null;parkedAt=0;leftAt=0;armedStop=null}
+function clearMotion(){lastFix=null;parkedAt=0;leftAt=0;armedStop=null;approachedAt=0}
 function placeTruck(point){
   if(!map)return;
   if(!truck)truck=L.circleMarker(point,{radius:9,weight:3,color:'#fff',fillColor:'#208dff',fillOpacity:1}).addTo(map);
@@ -376,17 +376,35 @@ function choose(s){
   $('moveNumber').value=i+1;$('moveNumber').max=route().stops.length;
   $('pickupSide').value=s.bothSidesSinglePass?'both':s.pickupMode||'right';
   $('excludeStop').textContent=s.serviceState==='excluded'?'Include stop':'Exclude stop';
+  $('reviewStop').hidden=!reviewFlag(s);
   updateStartButtons();showList();drawPins();
 }
 function refresh(){
   const r=route(),next=nextStop();
-  $('route').replaceChildren(...routes.map(item=>new Option(item.name,item.id)));
+  const selectedStop=r?.stops.find(s=>s.id===selected);
+  $('reviewStop').hidden=!selectedStop||!reviewFlag(selectedStop);
+  const names=new Map();
+  for(const item of routes)names.set(item.name.toLowerCase(),(names.get(item.name.toLowerCase())||0)+1);
+  const labels=new Map();
+  $('route').replaceChildren(...routes.map(item=>{
+    const label=names.get(item.name.toLowerCase())>1?item.name+' · '+item.points.length.toLocaleString()+' points · '+item.stops.length.toLocaleString()+' stops':item.name;
+    const occurrence=(labels.get(label)||0)+1;labels.set(label,occurrence);
+    return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
+  }));
   $('route').value=active||'';
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'Import a backup, GPX, or CSV to begin.';
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   for(const id of ['complete','notOut','skip'])$(id).disabled=!next;
   $('next').textContent=next?(r.stops.indexOf(next)+1)+'. '+(next.address||'Unnamed stop')+(reviewFlag(next)?' · Check pass':''):'No pending confirmed pickups';
   $('play').disabled=!r||r.points.length<2;
+  const confirmed=r?.stops.filter(pickup)||[];
+  demoSchedule=confirmed.filter(s=>!reviewFlag(s)&&recordedPass(r,s)).map(s=>s.gpxSequence).sort((a,b)=>a-b);
+  const unmatched=confirmed.length-demoSchedule.length;
+  $('routeReadiness').hidden=!r||(!unmatched&&r.rbSequenceKind==='recorded');
+  $('routeReadiness').textContent=unmatched?unmatched.toLocaleString()+' confirmed pickups without an eligible recorded pass. Use manual check-off for those stops.':r?'This version has not been sequenced from the recorded track.':'';
+  const counts={Complete:0,'Not Out':0,Skipped:0,Pending:0};
+  for(const s of r?.stops||[])if(pickup(s))counts[state(s)]++;
+  $('runCounts').textContent=r?counts.Pending+' pending · '+counts.Complete+' complete · '+counts['Not Out']+' not out · '+counts.Skipped+' skipped':'';
   updateStartButtons();showEstimate();showList();drawPins();
 }
 function updateStartButtons(){
@@ -404,7 +422,7 @@ function showEstimate(){
   $('estimate').textContent=miles.toFixed(1)+' miles · '+stops+' confirmed pickups · about '+Math.floor(minutes/60)+' hr '+minutes%60+' min';
 }
 function resetView(){
-  halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';
+  halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';$('demoPickups').textContent='';
   if(truck){truck.remove();truck=null;}
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   watch=null;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
@@ -412,6 +430,7 @@ function resetView(){
 }
 function select(id,refit=true){
   resetView();active=id;$('stopSearch').value='';
+  write([['activeRoute',id]]).catch(()=>{});
   const r=route(),points=r?.points||[];
   pathDistance=points.reduce((a,p,i)=>{a.push(i?a[i-1]+dist(points[i-1],p):0);return a},[]);
   if(map){line.setLatLngs(points);drawing.setLatLngs([]);if(refit)fit();}
@@ -463,12 +482,18 @@ function csvRows(text){
   return rows;
 }
 function fileInput(id,work){
-  $(id).onchange=safe(async event=>{
-    const input=event.target,file=input.files[0];
+  $(id).onchange=async event=>{
+    const input=event.target,file=input.files[0],dialog=$('importDialog');
     input.value='';if(!file)return;
-    await work(file,await file.text());
-    if($('importDialog').open)$('importDialog').close();
-  });
+    $('importError').textContent='';
+    try{
+      await work(file,await file.text());
+      if(dialog.open)dialog.close();
+    }catch(error){
+      const message=error.message||String(error);
+      if(dialog.open)$('importError').textContent=message;else msg(message);
+    }
+  };
 }
 fileInput('fileBackup',async(file,text)=>{
   const parsed=JSON.parse(text);
@@ -505,7 +530,7 @@ fileInput('fileCsv',async(file,text)=>{
   if(r&&!confirm('Add '+stops.length+' stops to '+r.name+'?'))return;
   await saveRoute(r?{...r,stops:[...r.stops,...stops]}:{id:uid(),name:cleanName(file),mode:'residential',points:[],stops},{open:true});
 });
-$('import').onclick=()=>$('importDialog').showModal();
+$('import').onclick=()=>{$('importError').textContent='';$('importDialog').showModal();};
 $('backup').onclick=()=>exportFile('route-builder-library.json',JSON.stringify(routes),'application/json');
 $('exportGPX').onclick=()=>{
   const r=route();
@@ -627,9 +652,11 @@ $('sequence').onclick=safe(async()=>{
   msg('Matching customer stops to the recorded drive…');
   await new Promise(resolve=>setTimeout(resolve,20));
   const matches=RB16Engine.match(r.points,r.stops,r.mode,r.firstPickupIndex||0).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
+  if(route()!==r)throw Error('Route changed while matching stops. Try again.');
   const stops=matches.map(h=>({...h.s,gpxSequence:h.seq,streetOrderReview:h.review,rbMatchReason:h.reason}));
   const count=stops.filter(s=>pickup(s)&&reviewFlag(s)).length;
-  await saveRoute({...r,id:uid(),name:r.name+' • Recorded sequence',stops,manualOrderActive:true,rbSequenceKind:'recorded'},{open:true,message:'Recorded drive preserved. '+count+' confirmed pickups need their pass reviewed.'});
+  const version=r.rbRebuildSequenced?r:{...r,id:uid(),name:r.name+' • Recorded sequence'};
+  await saveRoute({...version,stops,manualOrderActive:true,rbSequenceKind:'recorded',rbRebuildSequenced:true},{open:!r.rbRebuildSequenced,message:'Recorded drive preserved. '+count+' confirmed pickups need their pass reviewed.'});
 });
 function clearReview(){
   reviewOptions=[];$('passReview').hidden=true;$('passReview').replaceChildren();passLine?.setLatLngs([]);
@@ -640,9 +667,24 @@ function projection(p,a,b){
   const t=Math.max(0,Math.min(1,(x*u+y*v)/(len*len||1)));
   return {t,meters:111195*Math.hypot(u-t*x,v-t*y),side:111195*(x*v-y*u)/(len||1)};
 }
+function pickupSide(r,s){
+  return r.mode==='commercial'||s.pickupMode==='either'||s.bothSidesSinglePass?0:s.pickupMode==='opposite'?1:-1;
+}
+function recordedPass(r,s){
+  if(!Number.isFinite(s.gpxSequence)||!valid(pin(s)))return null;
+  const j=Math.floor(s.gpxSequence),confirmed=s.rb20Pass;
+  const i=confirmed?.j===j||confirmed?.j===j-1?confirmed.j:Math.min(j,r.points.length-2);
+  const a=r.points[i],b=r.points[i+1];
+  if(!valid(a)||!valid(b))return null;
+  const length=dist(a,b);
+  if(length<.2||length>250)return null;
+  const q=projection(pin(s),a,b),side=pickupSide(r,s);
+  if(q.meters>75||(side&&q.side*side<-.5))return null;
+  return {i,a,b,q};
+}
 function eligiblePasses(r,s){
   if(!valid(pin(s)))return [];
-  const side=r.mode==='commercial'||s.pickupMode==='either'||s.bothSidesSinglePass?0:s.pickupMode==='opposite'?1:-1;
+  const side=pickupSide(r,s);
   const passes=[];
   for(let i=r.firstPickupIndex||0;i<r.points.length-1;i++){
     const a=r.points[i],b=r.points[i+1],length=dist(a,b);
@@ -687,6 +729,10 @@ function openReview(s){
   });
   $('passReview').append(picker,approve);preview();
 }
+$('reviewStop').onclick=()=>{
+  const stop=route()?.stops.find(s=>s.id===selected);
+  if(stop&&reviewFlag(stop))openReview(stop);
+};
 $('review').onclick=()=>{
   const r=route(),flagged=r?.stops.filter(reviewFlag)||[];
   const s=flagged[(flagged.findIndex(x=>x.id===selected)+1)%flagged.length];
@@ -742,23 +788,32 @@ async function locationFix(fix){
   const previous=lastFix;lastFix={p,now};
   const r=route(),s=nextStop();
   if(!$('auto').checked||!s||reviewFlag(s)||!previous)return;
-  const j=Math.floor(s.gpxSequence),a=r.points[j],b=r.points[j+1];
-  if(!valid(a)||!valid(b)||fix.coords.accuracy>18){parkedAt=0;leftAt=0;armedStop=null;return;}
-  const q=projection(pin(s),a,b),dx=b[0]-a[0],dy=b[1]-a[1];
+  const pass=recordedPass(r,s);
+  const seconds=(now-previous.now)/1000;
+  if(!pass||!Number.isFinite(fix.coords.accuracy)||fix.coords.accuracy>18||seconds<=0||seconds>8){
+    clearMotion();lastFix={p,now};return;
+  }
+  const {a,b,q}=pass,dx=b[0]-a[0],dy=b[1]-a[1],cos=Math.cos(p[0]*Math.PI/180);
   const target=[a[0]+q.t*dx,a[1]+q.t*dy];
-  const distance=dist(p,target),travel=dist(previous.p,p),seconds=(now-previous.now)/1000;
-  const sameDirection=(p[0]-previous.p[0])*dx+(p[1]-previous.p[1])*dy*Math.cos(p[0]*Math.PI/180)**2>0;
-  if(seconds<=0||seconds>8){parkedAt=0;leftAt=0;armedStop=null;return;}
+  const distance=dist(p,target),travel=dist(previous.p,p);
+  const north=p[0]-previous.p[0],east=(p[1]-previous.p[1])*cos,trackEast=dy*cos;
+  const alignment=(north*dx+east*trackEast)/(Math.hypot(north,east)*Math.hypot(dx,trackEast)||1);
+  if(travel>=2){
+    if(alignment>=.57&&distance<=35)approachedAt=now;
+    else if(alignment<-.3){
+      clearMotion();lastFix={p,now};return;
+    }
+  }
   if(distance<=13&&travel/seconds<=1.2&&(fix.coords.speed==null||fix.coords.speed<1.5)){
-    if(!parkedAt)parkedAt=now;
-    if(now-parkedAt>=3000){armedStop=s.id;leftAt=0;$('gpsStatus').textContent='Pickup detected. Tap Not Out if needed.';}
+    if(!parkedAt&&approachedAt&&now-approachedAt<=12000)parkedAt=now;
+    if(parkedAt&&now-parkedAt>=3000){armedStop=s.id;leftAt=0;$('gpsStatus').textContent='Pickup detected. Tap Not Out if needed.';}
     return;
   }
   parkedAt=0;
   if(armedStop!==s.id)return;
   if(distance>38&&!leftAt){armedStop=null;return;}
-  if(travel>=2&&sameDirection&&distance>=9&&!leftAt)leftAt=now;
-  if(leftAt&&now-leftAt>=2300&&distance>=14)await mark('Complete',s);
+  if(travel>=2&&alignment>=.57&&distance>=9&&!leftAt)leftAt=now;
+  if(leftAt&&now-leftAt>=2300&&distance>=14&&alignment>=.57)await mark('Complete',s);
 }
 $('gps').onclick=()=>{
   if(watch!==null){
@@ -780,6 +835,9 @@ function demoPosition(position){
   placeTruck([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])]);
   $('seek').value=Math.round(playback/total*1000);
   $('demoStatus').textContent=(playback/1609.344).toFixed(2)+' / '+(total/1609.344).toFixed(2)+' miles';
+  let first=0,last=demoSchedule.length;
+  while(first<last){const middle=(first+last)>>1;if(demoSchedule[middle]<=lo+f)first=middle+1;else last=middle;}
+  $('demoPickups').textContent=first+' of '+demoSchedule.length+' matched pickup locations passed in preview';
 }
 function demoTick(now){
   if(lastFrame)demoPosition(playback+Math.min(now-lastFrame,250)/1000*5*Number($('speed').value));
@@ -818,11 +876,12 @@ $('prev').onclick=()=>{page--;showList()};
 $('nextPage').onclick=()=>{page++;showList()};
 refresh();
 safe(async()=>{
-  const order=await read('order')||[];
+  const [savedOrder,preferred]=await Promise.all([read('order'),read('activeRoute')]);
+  const order=savedOrder||[];
   const loaded=await Promise.all(order.map(async id=>[await read('route:'+id),await read('run:'+id)]));
   routes=loaded.map(([r])=>r).filter(Boolean);
   for(const [r,run] of loaded)if(r&&run)runs[r.id]=run;
-  select(routes[0]?.id||null);
+  select(routes.find(r=>r.id===preferred)?.id||routes[0]?.id||null);
   if(routes.length)msg('Routes loaded from this device.');
 })();
 </script>
