@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="../route-icon.png">
+<meta name="theme-color" content="#102523">
+<title>Route Builder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#102523;color:#ecf4ef;--muted:#a9c0b8;--line:#39524d;--accent:#a9e4af}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number]{background:#233b36;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.primary{background:var(--accent);color:#112a20;border-color:transparent;font-weight:650}
+.shell{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}header strong{font-size:19px}nav,.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
+@media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(210px,54%) minmax(0,1fr)}.map-wrap{grid-row:1}aside{grid-row:2;padding:11px}header{padding:8px 10px}nav button{min-height:38px;padding:6px 10px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><strong>Route Builder</strong><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
+<main>
+<aside>
+<section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><output id="status" class="status" role="status"></output></section>
+<section id="master">
+<div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button></div>
+<details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button></div>
+<div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
+<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="review">Review flagged stops</button></div>
+<div id="passReview" hidden></div>
+<div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option></select></label></div></div>
+</section>
+<section id="driver" hidden>
+<h2 id="next">Next stop</h2>
+<div class="actions"><button id="complete" class="primary">Complete</button><button id="notOut">Not Out</button><button id="skip">Skip</button><button id="undoDriver">Undo</button></div>
+<div class="actions"><button id="gps">Start GPS</button><label><input id="auto" type="checkbox"> Auto-check after stop</label><button id="resetDriver">Reset run</button></div>
+<p id="gpsStatus" class="status"></p>
+</section>
+<section id="demo" hidden>
+<h2>Recorded track playback</h2>
+<div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
+<label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p>
+</section>
+<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option></select><div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
+</aside>
+<div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="sat" aria-pressed="false">Satellite</button></div></div>
+</main>
+</div>
+<dialog id="importDialog"><h2>Import routes</h2><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
+<label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
+<form method="dialog"><button>Done</button></form></dialog>
+<input id="fileTrack" type="file" hidden>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* V16: offline, recorded-track-only residential routing. No unrecorded road shortcuts. */
+(function(root){
+'use strict';
+const rad=Math.PI/180,valid=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+const dist=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos((a[0]+b[0])/2*rad));
+const length=p=>p.reduce((s,x,i)=>s+(i?dist(p[i-1],x):0),0);
+const bearing=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*rad),b[0]-a[0])/rad;
+const delta=(a,b)=>((b-a+540)%360)-180;
+function projection(p,a,b){const c=Math.cos(p[0]*rad),x=(b[1]-a[1])*c,y=b[0]-a[0],u=(p[1]-a[1])*c,v=p[0]-a[0],t=Math.max(0,Math.min(1,(x*u+y*v)/(x*x+y*y||1)));return {t,d:Math.hypot(u-t*x,v-t*y)*111195,cross:(x*v-y*u)*111195/(Math.hypot(x,y)||1),point:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]};}
+function match(points,stops,mode='residential',first=0,allowed=null,names=null){
+ const street=s=>globalThis.RBNamedEngine.streetName(s.address), groups=new Map();for(const s of stops){const n=street(s);if(n&&valid([s.lat,s.lon])){if(!groups.has(n))groups.set(n,[]);groups.get(n).push(s)}}
+ const choices=new Map();const results=stops.map((s,index)=>{const p=[s.lat,s.lon],name=street(s);if(!valid(p)||!name)return {s,index,review:true,reason:'Missing coordinates or street address'};
+ const side=mode==='commercial'||s.bothSidesSinglePass||s.pickupMode==='either'?0:s.pickupMode==='opposite'?1:-1;
+ // Infer a local street axis only from nearby pins sharing the full street name. Never treat it as verified street data.
+ const peers=(groups.get(name)||[]).filter(t=>t!==s).map(t=>({t,d:dist(p,[t.lat,t.lon])})).filter(x=>x.d>=8&&x.d<=130).sort((a,b)=>a.d-b.d).slice(0,3);
+ const sameSide=peers.filter(x=>{const a=parseInt(s.address,10),b=parseInt(x.t.address,10);return Number.isFinite(a)&&Number.isFinite(b)&&a%2===b%2});
+ const axes=(sameSide.length?sameSide:peers).map(x=>bearing(p,[x.t.lat,x.t.lon]));
+ const manual=s.rb20Pass;if(manual&&manual.lat===s.lat&&manual.lon===s.lon&&manual.address===s.address&&manual.pickupMode===s.pickupMode&&manual.both===!!s.bothSidesSinglePass){const j=manual.j,a=points[j],b=points[j+1];if(j>=first&&a&&b&&JSON.stringify([a,b])===manual.segment&&(!allowed||allowed(j))&&(!names||names[j]===name)){const q=projection(p,a,b);if(q.d<=75&&(!side||q.cross*side>=-.5))return {s,index,...q,j,seq:j+q.t,review:false,reason:'Driver-confirmed recorded pass',verified:!!names};}}
+ const hits=[];let near=Infinity;for(let j=Math.max(0,first);j<points.length-1;j++){const a=points[j],b=points[j+1];if((allowed&&!allowed(j))||(names&&names[j]!==name)||!valid(a)||!valid(b))continue;const len=dist(a,b);if(len<.2||len>250)continue;const q=projection(p,a,b);if(q.d>75||Math.sqrt(Math.max(0,q.d*q.d-q.cross*q.cross))>8)continue;
+ const h=bearing(a,b),angle=axes.length?Math.min(...axes.map(v=>{const d=Math.abs(delta(h,v));return Math.min(d,180-d)})):0;if(!names&&axes.length&&angle>45)continue;
+ const score=q.d+(q.t===0||q.t===1?4:0)+(!names?angle*.30:0);near=Math.min(near,score);hits.push({...q,j,seq:j+q.t,score,h});}
+ let best=null;for(const h of hits){if((side&&h.cross*side<-.5)||h.score>near+15)continue;if(!best||h.score<best.score-3)best=h;}
+ if(!best)return {s,index,review:true,reason:hits.length?'No confident collection-side pass':'No nearby compatible GPX pass'};
+ if(mode==='residential'&&!names&&!s.rb20Pass&&!s.bothSidesSinglePass&&(!s.pickupMode||s.pickupMode==='right')&&!['candidate','excluded'].includes(s.serviceState))choices.set(index,hits.filter(h=>h.cross*side>=-.5&&h.score<=near+15&&h.score<=best.score+12));
+ let ambiguous=!names&&(!axes.length||hits.some(h=>Math.abs(h.seq-best.seq)>5&&h.score<best.score+7&&(!side||h.cross*side>=-.5)&&Math.min(Math.abs(delta(h.h,best.h)),180-Math.abs(delta(h.h,best.h)))>35));
+ return {s,index,...best,review:ambiguous,reason:ambiguous?'Street/turn ambiguous — review pin against road':'',verified:!!names};});
+ if(mode==='residential'&&!names){cohereStreetPasses(points,results,choices,street);cohereTurnarounds(points,results,street,first,allowed);}
+ return results;
+}
+
+// V25: resolve split same-side street runs using only already eligible GPS passes.
+// No geometry, customer coordinates, manual confirmations or named-road constraints are changed.
+function cohereStreetPasses(points,results,choices,street){
+ const cumulative=[0];for(let i=1;i<points.length;i++)cumulative.push(cumulative[i-1]+(valid(points[i-1])&&valid(points[i])?dist(points[i-1],points[i]):1000000));
+ const along=h=>cumulative[h.j]+h.t*(cumulative[h.j+1]-cumulative[h.j]);
+ const groups=new Map(),gap=(a,b)=>dist([a.s.lat,a.s.lon],[b.s.lat,b.s.lon]);
+ for(const r of results){const num=parseInt(r.s.address,10),n=street(r.s);if(!n||!Number.isFinite(num)||!choices.get(r.index)?.length)continue;const key=n+'|'+num%2;if(!groups.has(key))groups.set(key,[]);groups.get(key).push({r,num});}
+ const penalty=(a,b,d)=>Math.abs(along(a)-along(b))>Math.max(35,d*2+20)||Math.abs(delta(a.h,b.h))>85?65:0;
+ function solve(chain){if(chain.length<3)return;const list=chain.map(r=>choices.get(r.index));if(list.some(a=>a.length>80))return;
+  let costs=list[0].map(h=>h.score),backs=[];
+  for(let k=1;k<chain.length;k++){const d=gap(chain[k-1],chain[k]),next=[],back=[];for(const b of list[k]){let best=Infinity,idx=0;for(let j=0;j<list[k-1].length;j++){const v=costs[j]+penalty(list[k-1][j],b,d);if(v<best){best=v;idx=j;}}next.push(best+b.score);back.push(idx);}costs=next;backs.push(back);}
+  let ix=costs.indexOf(Math.min(...costs));const picked=[list.at(-1)[ix]];for(let k=backs.length-1;k>=0;k--){ix=backs[k][ix];picked.unshift(list[k][ix]);}
+  const breaks=arr=>arr.slice(1).reduce((n,h,k)=>n+(penalty(arr[k],h,gap(chain[k],chain[k+1]))>0?1:0),0);
+  const proposed=chain.map((r,k)=>Math.abs(along(picked[k])-along(r))>35?picked[k]:r);
+  if(breaks(proposed)>=breaks(chain))return;
+  for(let k=0;k<chain.length;k++){const r=chain[k],h=proposed[k];if(h===r)continue;Object.assign(r,h,{review:true,reason:'Repeated GPX pass adjusted to keep neighboring street-side stops together — review',verified:false,rbContinuity:true});}
+ }
+ for(const group of groups.values()){group.sort((a,b)=>a.num-b.num||a.r.index-b.r.index);let chain=[];for(const {r} of group){const d=chain.length?gap(chain.at(-1),r):0;if(chain.length&&(d<8||d>48)){solve(chain);chain=[];}chain.push(r);}solve(chain);}
+}
+
+// V26: infer local dead-end service order only; never turn estimates into verified pass matches.
+function cohereTurnarounds(points,results,street,first=0,allowed=null){
+ const n=points.length;if(n<8||!points.every(valid))return;const c=Math.cos(points[0][0]*rad),xy=p=>[(p[1]-points[0][1])*111195*c,(p[0]-points[0][0])*111195];const a=points.map(xy),sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],norm=a=>Math.hypot(...a),cum=[0];for(let i=1;i<n;i++)cum.push(cum[i-1]+norm(sub(a[i],a[i-1])));
+ const loops=[];let lo=0,hi=0;
+ for(let j=1;j<n-1;j++){
+  while(lo<j&&cum[lo]<cum[j]-45)lo++;while(hi<n&&cum[hi]<cum[j]+45)hi++;if(lo>=j||hi>=n)continue;
+  const u=sub(a[j],a[lo]),v=sub(a[hi],a[j]),un=norm(u),vn=norm(v);if(un<28||vn<28||dot(u,v)/un/vn>-.82||norm(sub(a[lo],a[hi]))>25)continue;
+  const axis=u.map(x=>x/un),origin=a[lo],station=p=>dot(sub(p,origin),axis),lateral=p=>dot(sub(p,origin),[-axis[1],axis[0]]);
+  let tip=j;for(let k=lo;k<=hi;k++)if(station(a[k])>station(a[tip]))tip=k;
+  let start=lo,end=hi;while(start>0&&cum[tip]-cum[start]<200){let d=sub(a[start],a[start-1]);if(norm(d)<.2||dot(d,axis)/norm(d)>.68)start--;else break;}
+  while(end<n-1&&cum[end]-cum[tip]<200){let d=sub(a[end+1],a[end]);if(norm(d)<.2||dot(d,axis)/norm(d)<-.68)end++;else break;}
+  if(start<first||end-start<4||Math.abs(lateral(a[start])-lateral(a[end]))>32||station(a[tip])-Math.max(station(a[start]),station(a[end]))<35)continue;
+  if(allowed&&Array.from({length:end-start},(_,i)=>start+i).some(i=>!allowed(i)))continue;
+  if(loops.some(l=>Math.abs(cum[l.tip]-cum[tip])<40))continue;loops.push({start,tip,end,station,lateral});
+ }
+ for(const l of loops){const {start,tip,end,station,lateral}=l;const from=Math.min(station(a[start]),station(a[end])),to=station(a[tip]),offset=(lateral(a[start])+lateral(a[end])+lateral(a[tip]))/3;
+  const validStop=r=>valid([r.s.lat,r.s.lon])&&!r.s.rb20Pass&&!r.s.bothSidesSinglePass&&(!r.s.pickupMode||r.s.pickupMode==='right')&&!['candidate','excluded'].includes(r.s.serviceState);
+  const near=r=>{if(!validStop(r))return false;const p=xy([r.s.lat,r.s.lon]);return station(p)>=from-9&&station(p)<=to+45&&Math.abs(lateral(p)-offset)<=48;};
+  const groups=new Map();for(const r of results){if(!near(r)||!Number.isFinite(r.seq)||r.seq<start||r.seq>end)continue;const name=street(r.s);if(!name)continue;groups.set(name,(groups.get(name)||0)+1);}
+  const ranked=[...groups].sort((a,b)=>b[1]-a[1]);if(!ranked.length||ranked[0][1]<4||ranked[0][1]<(ranked[1]?.[1]||0)+3)continue;
+  const name=ranked[0][0],block=results.filter(r=>near(r)&&street(r.s)===name);if(block.length<5)continue;
+  const side=r=>lateral(xy([r.s.lat,r.s.lon]))-offset;
+  if(block.filter(r=>side(r)<-8).length<2||block.filter(r=>side(r)>8).length<2)continue;
+  const changes=[];for(const r of block){const p=[r.s.lat,r.s.lon],st=station(xy(p)),lat=side(r);if(Number.isFinite(r.seq)&&r.seq>=start&&r.seq<=end&&st<to-8)continue;let best=null;
+   for(let j=start;j<end;j++){if((lat<-8&&j>=tip)||(lat>8&&j<tip))continue;const q=projection(p,points[j],points[j+1]);if(q.d>75)continue;const score=q.d+(q.cross>0?30:0);if(!best||score<best.score)best={...q,j,seq:j+q.t,score};}
+   if(!best)continue;
+   if(st>=to-8){const extra=Math.min(40,Math.max(0,st-to));best.seq=lat<-8?tip-.08+extra*.001:lat>8?tip+.08-extra*.001:tip;}
+   changes.push([r,best]);
+  }
+  for(const [r,best] of changes){Object.assign(r,best,{review:true,verified:false,rbTurnaround:true,reason:'Estimated order within same-street turnaround; verify service and recorded path before driving'});}
+ }
+}
+class Heap{constructor(){this.a=[]}push(x){let a=this.a,i=a.length;a.push(x);while(i){let p=(i-1)>>1;if(a[p][0]<=x[0])break;a[i]=a[p];i=p}a[i]=x}pop(){let a=this.a,r=a[0],v=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1][0]<a[j][0])j++;if(a[j][0]>=v[0])break;a[i]=a[j];i=j}a[i]=v}return r}get size(){return this.a.length}}
+function plan(points,stops,{mode='residential',first=0,optimize=false,names=null}={}){
+ if(points.length<2||!points.every(valid))throw Error('Import a valid recorded GPX first.');if(points.some((p,i)=>i&&dist(points[i-1],p)>250))throw Error('GPX has a gap over 250 m; review the recorded track before generating a new path.');
+ const active=stops.filter(s=>s.serviceState!=='excluded'&&s.serviceState!=='candidate'),inactive=stops.filter(s=>!active.includes(s));if(!active.length)throw Error('No confirmed customers to route.');
+ const nodes=[],adj=[],grid=new Map(),edges=[],edgeByKey=new Map(),trackIds=[],segments=[];const lat0=points[0][0],c=Math.cos(lat0*rad),cell=6;
+ function node(p,merge=true){const key=p[0]+','+p[1];if(merge&&grid.has(key))return grid.get(key);const i=nodes.length;nodes.push(p.slice(0,2));adj.push([]);if(merge)grid.set(key,i);return i;}
+ for(const p of points)trackIds.push(node(p));for(let j=0;j<points.length-1;j++){let a=trackIds[j],b=trackIds[j+1];if(a===b){segments[j]=null;continue}let k=`${a}:${b}`,e=edgeByKey.get(k);if(!e){e={a,b,hits:[]};edgeByKey.set(k,e);edges.push(e)}segments[j]=e;}
+ const hits=match(points,active,mode,first,j=>!!segments[j],names);const bad=hits.filter(h=>h.review);if(bad.length)throw Error(`${bad.length} customer(s) need a confident road/side match. Sequence from GPX and review flagged stops first.`);
+ for(const h of hits){let e=segments[h.j];if(!e)throw Error('A stop matches a very short GPS segment. Review its pin before routing.');e.hits.push(h)}
+ const pending=new Map();let eid=0;function link(a,b){if(a===b)return;adj[a].push({id:eid++,from:a,to:b,d:dist(nodes[a],nodes[b]),bearing:bearing(nodes[a],nodes[b])})}
+ for(const e of edges){let prev=e.a;for(const h of e.hits.sort((x,y)=>x.t-y.t)){let n=node(h.point,false);link(prev,n);prev=n;h.node=n;pending.set(n,h)}link(prev,e.b)}
+ function search(start,prev,target){const heap=new Heap(),cost=new Map(),back=new Map();const startKey=`${start}:${prev?.id??-1}`;heap.push([0,start,prev,startKey]);cost.set(startKey,0);while(heap.size){const [d,u,inc,k]=heap.pop();if(d!==cost.get(k))continue;if(target(u)){let path=[],at=k;while(back.has(at)){const v=back.get(at);path.push(v.edge);at=v.prev}return path.reverse()}
+ for(const e of adj[u]){let turn=inc?delta(inc.bearing,e.bearing):0;let penalty=Math.abs(turn)>150?100:turn<-35?22:0;let nd=d+e.d+penalty,nk=`${e.to}:${e.id}`;if(nd<(cost.get(nk)??Infinity)){cost.set(nk,nd);back.set(nk,{prev:k,edge:e});heap.push([nd,e.to,e,nk])}}}return null;}
+ let cur=trackIds[0],prev=null,path=[nodes[cur]],ordered=[],serviceSeq=new Map();function travel(target,collect){const leg=search(cur,prev,target);if(!leg)throw Error('No connected recorded-road path for the requested stop order. Original GPX retained.');for(const e of leg){cur=e.to;prev=e;path.push(nodes[cur]);if(collect&&pending.has(cur)){ordered.push(pending.get(cur).s);serviceSeq.set(pending.get(cur).s,path.length-1);pending.delete(cur)}}}
+ if(optimize){while(pending.size){let n=pending.size;travel(u=>pending.has(u),true);if(pending.size===n)throw Error('Unable to reach remaining customers.');}}else{for(const h of hits){travel(u=>u===h.node,false);ordered.push(h.s);serviceSeq.set(h.s,path.length-1);pending.delete(h.node);}}
+ travel(u=>u===trackIds.at(-1),false);if(optimize&&length(path)>length(points)+1)throw Error('The suggested sequence is longer than the recorded route. Original retained; try a manual sequence.');
+ const turns=p=>{let l=0,r=0,u=0;for(let i=1;i<p.length-1;i++){if(dist(p[i-1],p[i])<3||dist(p[i],p[i+1])<3)continue;let d=delta(bearing(p[i-1],p[i]),bearing(p[i],p[i+1]));if(Math.abs(d)>150)u++;else if(d<-35)l++;else if(d>35)r++;}return {left:l,right:r,u}};
+ return {points:path,stops:[...ordered,...inactive],sequence:[...ordered,...inactive].map(s=>serviceSeq.get(s)),miles:length(path)/1609.344,originalMiles:length(points)/1609.344,turns:turns(path),originalTurns:turns(points)};
+}
+root.RB16Engine={match,plan,length,dist};if(typeof module!=='undefined')module.exports=root.RB16Engine;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+/* Online named-road proposal. OSM node topology, directed collection edges. */
+(function(root){
+'use strict';
+const rad=Math.PI/180,dist=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos((a[0]+b[0])/2*rad)),length=p=>p.reduce((n,v,i)=>n+(i?dist(p[i-1],v):0),0),bearing=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*rad),b[0]-a[0])/rad;
+const valid=p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+const name=v=>String(v||'').split(',')[0].toLowerCase().replace(/^\s*\d+[a-z]?\s+/,'').replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/).map(w=>({street:'st',road:'rd',drive:'dr',avenue:'ave',lane:'ln',court:'ct',circle:'cir',trail:'trl',place:'pl',boulevard:'blvd',terrace:'ter',parkway:'pkwy',highway:'hwy',north:'n',south:'s',east:'e',west:'w',way:'way'}[w]||w)).join(' ');
+const restricted=t=>['access','vehicle','motor_vehicle','hgv'].some(k=>['no','private','agricultural','forestry','customers','delivery','destination','permit'].includes(t[k])||t[k+':conditional'])||['maxweight','maxheight','maxwidth','maxlength','maxaxleload'].some(k=>t[k]);
+function project(p,a,b){const c=Math.cos(p[0]*rad),x=(b[1]-a[1])*c,y=b[0]-a[0],u=(p[1]-a[1])*c,v=p[0]-a[0],t=Math.max(0,Math.min(1,(x*u+y*v)/(x*x+y*y||1)));return {t,d:Math.hypot(u-t*x,v-t*y)*111195,cross:(x*v-y*u)*111195/(Math.hypot(x,y)||1),point:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]};}
+class Heap{constructor(){this.a=[]}push(x){let a=this.a,i=a.length;a.push(x);while(i){let p=(i-1)>>1;if(a[p][0]<=x[0])break;a[i]=a[p];i=p}a[i]=x}pop(){let a=this.a,r=a[0],v=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1][0]<a[j][0])j++;if(a[j][0]>=v[0])break;a[i]=a[j];i=j}a[i]=v}return r}get size(){return this.a.length}}
+function plan(ways,points,stops,mode,keepOrder=false,allowMeadowridge=false,firstId=null,lastId=null,sectionMode='auto',sections=[]){
+ if(points.length<2||!points.every(valid))throw Error('Import a valid GPX first.');
+ const active=stops.filter(s=>!['excluded','candidate'].includes(s.serviceState)),inactive=stops.filter(s=>!active.includes(s));if(!active.length)throw Error('No confirmed customers.');
+ const nodes=[],adj=[],index=new Map(),segments=[],byName=new Map(),pending=new Map();let eid=0;
+ function node(key,p){if(index.has(key))return index.get(key);let i=nodes.length;index.set(key,i);nodes.push(p);adj.push([]);return i;}
+ function directed(a,b,n,highway){if(a===b||dist(nodes[a],nodes[b])<.1)return;const edge={a,b,n,highway,hits:[]};segments.push(edge);if(n){if(!byName.has(n))byName.set(n,[]);byName.get(n).push(edge)}}
+ for(const w of ways){const t=w.tags||{},g=w.geometry||[],ids=w.nodes||[];if(!['residential','living_street','unclassified','tertiary','secondary','primary','service','trunk','motorway','tertiary_link','secondary_link','primary_link','trunk_link','motorway_link'].includes(t.highway)||restricted(t)||t.service==='driveway'||t.service==='parking_aisle'||g.length!==ids.length)continue;
+ let ow=t.oneway|| (t.junction==='roundabout'||['motorway','motorway_link'].includes(t.highway)?'yes':'no');if(!['yes','1','true','-1','no','0','false'].includes(ow)||t['oneway:conditional'])continue;
+ let n=name(t.name);for(let i=1;i<g.length;i++){let a=[g[i-1].lat,g[i-1].lon],b=[g[i].lat,g[i].lon];if(!valid(a)||!valid(b))continue;let u=node('osm:'+ids[i-1],a),v=node('osm:'+ids[i],b);if(ow!=='-1')directed(u,v,n,t.highway);if(!['yes','1','true'].includes(ow))directed(v,u,n,t.highway);}}
+ if(!segments.length)throw Error('No usable mapped road segments returned.');
+ const misses=[],unmatched=[];for(const s of active){const p=[s.lat,s.lon],n=name(s.address),side=mode==='commercial'||s.bothSidesSinglePass||s.pickupMode==='either'?0:s.pickupMode==='opposite'?1:-1;let best=null,nearest=Infinity,hits=[];if(valid(p)&&n){const alias={'spicewood trl':'splicewood trl','splicewood trl':'spicewood trl','gardenia st':'gardenia dr','gardenia dr':'gardenia st'}[n];const localCourt=allowMeadowridge&&n==='meadowridge dr'&&/^\s*(901|910|920|921)\s/i.test(s.address)&&Math.abs(p[0]-36.3711)<.0005&&Math.abs(p[1]+94.3032)<.0008;const eligible=[...(byName.get(n)||[]),...(alias?byName.get(alias)||[]:[]),...(localCourt?byName.get('meadowridge ct')||[]:[])];for(const edge of eligible){const q=project(p,nodes[edge.a],nodes[edge.b]);const over=Math.sqrt(Math.max(0,q.d*q.d-q.cross*q.cross));const arterial=['tertiary','secondary','primary'].includes(edge.highway);if(q.d>(arterial?65:45)||over>35)continue;nearest=Math.min(nearest,q.d);hits.push({...q,edge,s,score:q.d+over*.35+(q.t===0||q.t===1?5:0)});}}for(const h of hits){if(h.d>nearest+12||side&&h.cross*side<-.5)continue;if(!best||h.score<best.score)best=h;}if(!best){misses.push(s.address||'Unnamed stop');unmatched.push(s);}else best.edge.hits.push(best);}
+ if(misses.length&&(keepOrder||misses.length===active.length))throw Error(`${misses.length} customer(s) have no confident named-street / collection-side match: ${misses.slice(0,5).join(' | ')}. Review pins before rebuilding the exact order.`);
+ // Snap recorded start and end to road nodes, never bridge gaps with straight lines.
+ function anchor(p){let best=-1,d=Infinity;for(let i=0;i<nodes.length;i++){let q=dist(p,nodes[i]);if(q<d){best=i;d=q;}}if(d>100)throw Error('Recorded start/end is over 100 m from a usable mapped road node.');return {i:best,d};}
+ const start=firstId?{i:0,d:0}:anchor(points[0]),end={d:0};
+ function link(a,b,heading,street){adj[a].push({id:eid++,a,b,d:dist(nodes[a],nodes[b]),heading,street});}
+ for(const edge of segments){let prev=edge.a,heading=bearing(nodes[edge.a],nodes[edge.b]);for(const h of edge.hits.sort((a,b)=>a.t-b.t)){const i=node('stop:'+eid+':'+nodes.length,h.point);link(prev,i,heading,edge.n);prev=i;pending.set(i,h.s);}link(prev,edge.b,heading,edge.n);}
+ const edgeVisits=new Map();function search(u,inc,target,forwardStreet=null){const heap=new Heap(),cost=new Map(),back=new Map(),k=`${u}:${inc?.id??-1}`;heap.push([0,u,inc,k]);cost.set(k,0);while(heap.size){const [d,v,prev,key]=heap.pop();if(d!==cost.get(key))continue;if(target(v)){let out=[],at=key;while(back.has(at)){let z=back.get(at);out.push(z.edge);at=z.prev;}return out.reverse();}for(const e of adj[v]){let turn=prev?((e.heading-prev.heading+540)%360)-180:0;if(forwardStreet&&(e.street!==forwardStreet||Math.abs(turn)>100||d+e.d>350))continue;let nd=d+e.d+(Math.abs(turn)>150?180:turn<-35?40:0)+(edgeVisits.get(e.id)||0)*e.d*.4,nk=`${e.b}:${e.id}`;if(nd<(cost.get(nk)??Infinity)){cost.set(nk,nd);back.set(nk,{prev:key,edge:e});heap.push([nd,e.b,e,nk]);}}}return null;}
+ let u=start.i,inc=null,path=[nodes[u]],ordered=[],sequence=[];const targetFor=id=>[...pending].find(([i,stop])=>stop.id===id)?.[0];const firstNode=firstId?targetFor(firstId):undefined,lastNode=lastId?targetFor(lastId):undefined;if(firstId&&firstNode===undefined||lastId&&lastNode===undefined)throw Error('Selected first or last stop needs a valid road match. Clear or correct the selection.');if(firstId&&firstId===lastId&&pending.size>1)throw Error('First and last stops must be different.');
+ let collectingSection=null;const groups=new Map();const inside=(p,b)=>p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3];
+// Use local pickup positions, not whole-street centroids: long streets may span multiple blocks.
+const lat0=points[0][0],lon0=points[0][1],scale=111195*Math.cos(lat0*rad);
+const gridKey=p=>Math.floor((p[0]-lat0)*111195/260)+':'+Math.floor((p[1]-lon0)*scale/260);
+for(const [i,stop] of pending){const manual=sectionMode==='manual'?sections.findIndex(b=>inside([stop.lat,stop.lon],b.bounds)):-1;groups.set(i,sectionMode==='off'?'all':manual>=0?'manual:'+manual:'auto:'+gridKey(nodes[i]));}
+let completedSections=0;function travel(target,collect,preferForward=false,chosenLeg=null){const forward=preferForward&&inc?.street?search(u,inc,target,inc.street):null;const leg=chosenLeg||forward||search(u,inc,target);if(!leg)throw Error('No connected legal-direction mapped road path for all stops.');for(const e of leg){u=e.b;inc=e;edgeVisits.set(e.id,(edgeVisits.get(e.id)||0)+1);path.push(nodes[u]);if(collect&&pending.has(u)&&u!==lastNode){ordered.push(pending.get(u));sequence.push(path.length-1);pending.delete(u);}}}
+ function serviceTarget(target){travel(i=>i===target,false);ordered.push(pending.get(target));sequence.push(path.length-1);pending.delete(target);}
+if(firstNode!==undefined){const edge=segments.find(e=>e.hits.some(h=>h.s.id===firstId));if(!edge)throw Error('First stop has no directed road segment.');u=edge.a;inc=null;path=[nodes[u]];serviceTarget(firstNode);}
+if(keepOrder){const targets=new Map([...pending].map(([i,stop])=>[stop,i]));for(const stop of active){const target=targets.get(stop);if(target===undefined||target===lastNode)continue;serviceTarget(target);}}else{let preferred=firstNode!==undefined?groups.get(firstNode):null;while(pending.size>(pending.has(lastNode)?1:0)){const available=i=>pending.has(i)&&i!==lastNode;if(preferred!==null&&[...pending.keys()].some(i=>available(i)&&groups.get(i)===preferred)){collectingSection=preferred;}else{const leg=search(u,inc,available);if(!leg)throw Error('No connected road path to next section.');collectingSection=groups.get(leg.length?leg.at(-1).b:u);}const section=collectingSection;while([...pending.keys()].some(i=>available(i)&&groups.get(i)===section)){const count=pending.size;const continuation=inc?.street?search(u,inc,i=>available(i)&&groups.get(i)===section,inc.street):null;if(continuation&&continuation.length){travel(available,true,false,continuation);}else{travel(i=>available(i)&&groups.get(i)===section,true,true);}if(pending.size===count)throw Error('Unable to reach remaining customers in section.');}completedSections++;preferred=null;collectingSection=null;}}
+if(pending.has(lastNode))serviceTarget(lastNode);
+ return {points:path,stops:[...ordered,...inactive],sequence:[...sequence,...inactive.map(()=>null)],miles:length(path)/1609.344,originalMiles:length(points)/1609.344,startOffset:start.d,endOffset:end.d,unmatched,completedSections};
+}
+async function fetchWays(points,signal){const tiles=new Set();for(const p of points){if(!valid(p))continue;tiles.add(Math.floor(p[0]/.035)+','+Math.floor(p[1]/.035));}if(tiles.size>30)throw Error('Route covers too many areas for the public online service. Split the route or use GPX optimization.');const all=new Map(),list=[...tiles];for(let k=0;k<list.length;k+=4){let boxes=list.slice(k,k+4).map(v=>{let [y,x]=v.split(',').map(Number);return `${y*.035-.004},${x*.035-.004},${(y+1)*.035+.004},${(x+1)*.035+.004}`});let query='[out:json][timeout:30];('+boxes.map(b=>'way[highway~"^(residential|living_street|unclassified|tertiary|secondary|primary|service|trunk|motorway|tertiary_link|secondary_link|primary_link|trunk_link|motorway_link)$"]('+b+');').join('')+');out geom;';let result=null;for(const url of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){if(signal?.aborted)throw Error("Online check canceled or timed out");let c=new AbortController(),timer=setTimeout(()=>c.abort(),12000),abort=()=>c.abort();signal?.addEventListener("abort",abort,{once:true});try{let res=await fetch(url,{method:'POST',body:new URLSearchParams({data:query}),signal:c.signal});if(!res.ok)throw Error('HTTP '+res.status);let data=await res.json();if(data.remark||!Array.isArray(data.elements)||!data.elements.length)throw Error('Incomplete road data');result=data;break;}catch(err){if(signal?.aborted)throw Error("Online check canceled or timed out");}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}}if(!result)throw Error('Named road data unavailable. Existing order and GPX kept. Retry later.');for(const w of result.elements)if(w.type==='way')all.set(w.id,w);}return [...all.values()];}
+function trackNames(points,ways){const roads=[],grid=new Map(),cell=.001;for(const w of ways){const n=name(w.tags?.name),g=w.geometry||[];if(!n)continue;for(let i=1;i<g.length;i++){const a=[g[i-1].lat,g[i-1].lon],b=[g[i].lat,g[i].lon];if(!valid(a)||!valid(b)||dist(a,b)<.2)continue;const e={a,b,n,h:bearing(a,b)};roads.push(e);for(let y=Math.floor((Math.min(a[0],b[0])-.00035)/cell);y<=Math.floor((Math.max(a[0],b[0])+.00035)/cell);y++)for(let x=Math.floor((Math.min(a[1],b[1])-.00045)/cell);x<=Math.floor((Math.max(a[1],b[1])+.00045)/cell);x++){const k=y+':'+x;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(e);}}}return points.slice(1).map((b,i)=>{const a=points[i];if(!valid(a)||!valid(b)||dist(a,b)<.2||dist(a,b)>250)return '';const h=bearing(a,b),votes=[];for(const t of [.2,.5,.8]){const p=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])],scores=new Map();for(const e of grid.get(Math.floor(p[0]/cell)+':'+Math.floor(p[1]/cell))||[]){const angle=Math.abs(((e.h-h+540)%360)-180),align=Math.min(angle,180-angle);if(align>30)continue;const q=project(p,e.a,e.b);if(q.d>24||Math.sqrt(Math.max(0,q.d*q.d-q.cross*q.cross))>12)continue;const score=q.d+align*.25;if(score<(scores.get(e.n)??Infinity))scores.set(e.n,score);}const ranked=[...scores].sort((a,b)=>a[1]-b[1]);votes.push(ranked.length&&(!ranked[1]||ranked[1][1]-ranked[0][1]>3)?ranked[0][0]:'');}return votes[1]&&votes.filter(v=>v===votes[1]).length>=2?votes[1]:'';});}
+root.RBNamedEngine={plan,fetchWays,trackNames,streetName:name};if(typeof module!=='undefined')module.exports=root.RBNamedEngine;
+})(typeof globalThis!=='undefined'?globalThis:this);
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const dist=(a,b)=>RB16Engine.dist(a,b);
+const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180;
+const pin=s=>[s.lat,s.lon];
+const reviewFlag=s=>s.serviceState!=='excluded'&&(s.streetOrderReview||s.serviceState==='candidate'||!valid(pin(s)));
+const pickup=s=>s&&s.serviceState!=='excluded'&&s.serviceState!=='candidate';
+const uid=()=>crypto.randomUUID();
+const msg=s=>{$('status').textContent=s};
+const storage=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('route-builder-rebuild',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('records');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+});
+async function read(key){
+  const db=await storage;
+  return new Promise((resolve,reject)=>{
+    const request=db.transaction('records').objectStore('records').get(key);
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+async function write(entries,deletions=[]){
+  const db=await storage;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('records','readwrite');
+    const store=tx.objectStore('records');
+    for(const [key,value] of entries) store.put(value,key);
+    for(const key of deletions) store.delete(key);
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error||Error('Save canceled'));
+    tx.onerror=()=>reject(tx.error);
+  });
+}
+const safe=(work)=>async(...args)=>{
+  try{await work(...args)}catch(error){msg(error.message||String(error))}
+};
+let routes=[],runs={},active=null,mode='master',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
+let playback=0,frame=0,lastFrame=0,pathDistance=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null;
+let map,street,satellite,line,pins,drawing,passLine;
+if(typeof L!=='undefined'){
+  map=L.map('map',{preferCanvas:true}).setView([36.3665,-94.3076],14);
+  street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery &copy; Esri'});
+  line=L.polyline([],{color:'#40c5b0',weight:4}).addTo(map);
+  drawing=L.polyline([],{color:'#f7ce6c',weight:5}).addTo(map);
+  passLine=L.polyline([],{color:'#ec805e',weight:7}).addTo(map);
+  pins=L.layerGroup().addTo(map);
+  map.on('zoomend moveend',drawPins);
+  map.on('click',safe(async event=>{
+    if(placingPin){
+      const r=route(),s=r?.stops.find(x=>x.id===selected);
+      placingPin=false;
+      if(s)await saveRoute({...r,stops:r.stops.map(x=>x===s?changedPass(s,{lat:event.latlng.lat,lon:event.latlng.lng}):x)});
+      return;
+    }
+    if(!drawn)return;
+    drawn.push([event.latlng.lat,event.latlng.lng]);
+    drawing.setLatLngs(drawn);
+  }));
+}else msg('The map library could not load. Route imports and the stop list are still available.');
+function route(){return routes.find(r=>r.id===active)}
+function fit(){if(map&&line.getBounds().isValid())map.fitBounds(line.getBounds(),{padding:[18,18],maxZoom:17})}
+function rows(){return (route()?.stops||[]).map((stop,i)=>({stop,i}));}
+function state(s){return runs[active]?.marks?.[s.id]||'Pending'}
+function nextStop(){return route()?.stops.find(s=>pickup(s)&&state(s)==='Pending')}
+function clearMotion(){lastFix=null;parkedAt=0;leftAt=0;armedStop=null}
+function placeTruck(point){
+  if(!map)return;
+  if(!truck)truck=L.circleMarker(point,{radius:9,weight:3,color:'#fff',fillColor:'#208dff',fillOpacity:1}).addTo(map);
+  else truck.setLatLng(point);
+  if($('follow').checked)map.panTo(point,{animate:false});
+}
+function drawPins(){
+  if(!map)return;
+  pins.clearLayers();
+  if(!$('showPins').checked)return;
+  const upcoming=mode==='driver'?nextStop():null;
+  const bounds=map.getBounds().pad(.08),numbers=map.getZoom()>=17,diameter=numbers?26:8;
+  rows().forEach(({stop,i})=>{
+    const p=pin(stop);
+    if(!valid(p)||stop.serviceState==='excluded'||!bounds.contains(p))return;
+    const flag=reviewFlag(stop),focus=stop.id===selected||stop===upcoming;
+    const cls=numbers?'pin':'pin-dot';
+    const icon=L.divIcon({className:cls+(flag?' '+cls+'-warning':'')+(focus?' pin-active':''),html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
+    L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus?1000:0}).on('click',()=>{if(drawn||placingPin)return;choose(stop);}).addTo(pins);
+  });
+}
+function showList(){
+  const filter=$('filter').value;
+  const list=rows().filter(({stop})=>filter==='review'?reviewFlag(stop):filter==='pending'?pickup(stop)&&state(stop)==='Pending':true);
+  const last=Math.max(0,Math.ceil(list.length/30)-1);
+  page=Math.max(0,Math.min(page,last));
+  $('stops').replaceChildren(...list.slice(page*30,page*30+30).map(({stop,i})=>{
+    const button=document.createElement('button');
+    button.type='button';button.className='stop'+(reviewFlag(stop)?' warning':'');
+    button.textContent=(i+1)+'. '+(stop.address||'Unnamed stop')+(mode==='driver'?' · '+state(stop):reviewFlag(stop)?' · Review':'');
+    if(stop.id===selected)button.setAttribute('aria-current','true');
+    button.onclick=()=>choose(stop);
+    return button;
+  }));
+  $('prev').disabled=page===0;$('nextPage').disabled=page===last;
+  $('page').textContent=list.length?String(page+1)+' / '+String(last+1):'0 stops';
+}
+function choose(s){
+  selected=s.id;
+  if(map&&valid(pin(s)))map.panTo(pin(s));
+  const i=route().stops.indexOf(s);
+  $('stopEditor').hidden=false;$('editStopLabel').textContent=s.address||'Unnamed stop';
+  $('moveNumber').value=i+1;$('moveNumber').max=route().stops.length;
+  $('pickupSide').value=s.pickupMode||'right';
+  showList();drawPins();
+}
+function refresh(){
+  const r=route(),next=nextStop();
+  $('route').replaceChildren(...routes.map(item=>new Option(item.name,item.id)));
+  $('route').value=active||'';
+  $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'Import a backup, GPX, or CSV to begin.';
+  for(const id of ['rename','remove','replaceTrack','draw','exportGPX','sequence','review'])$(id).disabled=!r;
+  for(const id of ['complete','notOut','skip'])$(id).disabled=!next;
+  $('next').textContent=next?(r.stops.indexOf(next)+1)+'. '+(next.address||'Unnamed stop')+(reviewFlag(next)?' · Check pass':''):'No pending confirmed pickups';
+  $('play').disabled=!r||r.points.length<2;
+  showList();drawPins();
+}
+function resetView(){
+  halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';
+  if(truck){truck.remove();truck=null;}
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  watch=null;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
+  drawn=null;placingPin=false;selected=null;page=0;$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
+}
+function select(id,refit=true){
+  resetView();active=id;
+  const r=route(),points=r?.points||[];
+  pathDistance=points.reduce((a,p,i)=>{a.push(i?a[i-1]+dist(points[i-1],p):0);return a},[]);
+  if(map){line.setLatLngs(points);drawing.setLatLngs([]);if(refit)fit();}
+  refresh();
+}
+async function saveRoute(r,{open=false,message='Saved on this device.'}={}){
+  const found=routes.some(x=>x.id===r.id);
+  await write(found?[['route:'+r.id,r]]:[['route:'+r.id,r],['order',[...routes.map(x=>x.id),r.id]]]);
+  if(found)routes=routes.map(x=>x.id===r.id?r:x);else routes.push(r);
+  if(open)select(r.id);else refresh();
+  msg(message);
+}
+function normalize(r){
+  if(!r||!Array.isArray(r.points)||!r.points.every(valid)||!Array.isArray(r.stops)||r.stops.some(s=>!s||typeof s!=='object'))throw Error('A route in this file has invalid points or stops.');
+  const seen=new Set();
+  return {...r,id:typeof r.id==='string'&&r.id?r.id:uid(),name:String(r.name||'Imported route'),stops:r.stops.map(s=>{
+    const id=typeof s.id==='string'&&s.id&&!seen.has(s.id)?s.id:uid();seen.add(id);return {...s,id};
+  })};
+}
+function exportFile(name,data,type){
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+const cleanName=file=>file.name.replace(/\.[^.]+$/,'');
+function xmlTrack(text){
+  const xml=new DOMParser().parseFromString(text,'application/xml');
+  if(xml.querySelector('parsererror')||xml.documentElement.localName!=='gpx')throw Error('Choose a valid GPX file.');
+  const coords=node=>[Number(node.getAttribute('lat')??NaN),Number(node.getAttribute('lon')??NaN)];
+  const tags=tag=>[...xml.getElementsByTagNameNS('*',tag)];
+  const points=(tags('trkpt').length?tags('trkpt'):tags('rtept')).map(coords).filter(valid);
+  const stops=tags('wpt').map(node=>{
+    const [lat,lon]=coords(node);
+    return {id:uid(),lat,lon,address:node.getElementsByTagNameNS('*','name')[0]?.textContent||'',pickupMode:'right',status:'Pending',serviceState:'confirmed'};
+  }).filter(s=>valid(pin(s)));
+  if(!points.length&&!stops.length)throw Error('The GPX contains no track points or waypoints.');
+  return {points,stops};
+}
+function csvRows(text){
+  const rows=[];let row=[],field='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted;}
+    else if(!quoted&&(c===','||c==='\n')){row.push(field.replace(/\r$/,''));field='';if(c==='\n'){rows.push(row);row=[];}}
+    else field+=c;
+  }
+  if(quoted)throw Error('The CSV contains an unclosed quote.');
+  if(field||row.length)rows.push([...row,field.replace(/\r$/,'')]);
+  return rows;
+}
+function fileInput(id,work){
+  $(id).onchange=safe(async event=>{
+    const input=event.target,file=input.files[0];
+    input.value='';if(!file)return;
+    await work(file,await file.text());
+    if($('importDialog').open)$('importDialog').close();
+  });
+}
+fileInput('fileBackup',async(file,text)=>{
+  const parsed=JSON.parse(text);
+  if(!Array.isArray(parsed)||!parsed.length)throw Error('Choose a Route Builder library backup.');
+  const known=new Set(routes.map(r=>r.id)),fresh=[];
+  for(const raw of parsed){const r=normalize(raw);if(!known.has(r.id)){known.add(r.id);fresh.push(r);}}
+  if(!fresh.length){msg('All imported routes already exist on this device.');return;}
+  await write([...fresh.map(r=>['route:'+r.id,r]),['order',[...routes,...fresh].map(r=>r.id)]]);
+  routes.push(...fresh);select(fresh.at(-1).id);
+  msg(fresh.length+' routes imported and saved on this device.');
+});
+fileInput('fileGpx',async(file,text)=>{
+  const gp=xmlTrack(text);
+  await saveRoute({...gp,id:uid(),name:cleanName(file),mode:'residential',rbRecordedPoints:gp.points},{open:true});
+});
+fileInput('fileTrack',async(file,text)=>{
+  const r=route(),{points}=xmlTrack(text);
+  if(!r||points.length<2)throw Error('The GPX needs a driving track.');
+  const stops=r.stops.map(s=>{const copy={...s,streetOrderReview:pickup(s)};delete copy.rb20Pass;delete copy.gpxSequence;return copy;});
+  await saveRoute({id:uid(),name:r.name+' • '+cleanName(file),mode:r.mode,points,rbRecordedPoints:points,stops},{open:true,message:'Track imported as a new route version. Sequence the stops for this line.'});
+});
+fileInput('fileCsv',async(file,text)=>{
+  const rows=csvRows(text.replace(/^\uFEFF/,''));
+  const headers=(rows.shift()||[]).map(s=>s.trim().toLowerCase());
+  const address=headers.findIndex(s=>['address','street address','customer address'].includes(s));
+  if(address<0)throw Error('The CSV needs an Address column.');
+  const lat=headers.findIndex(s=>['lat','latitude'].includes(s)),lon=headers.findIndex(s=>['lon','lng','longitude'].includes(s));
+  const stops=rows.filter(r=>r[address]?.trim()).map(r=>{
+    const p=[r[lat]?.trim()?Number(r[lat]):null,r[lon]?.trim()?Number(r[lon]):null];
+    return {id:uid(),address:r[address].trim(),lat:valid(p)?p[0]:null,lon:valid(p)?p[1]:null,serviceState:'confirmed',pickupMode:'right',status:'Pending'};
+  });
+  if(!stops.length)throw Error('The CSV contains no addresses.');
+  const r=route();
+  if(r&&!confirm('Add '+stops.length+' stops to '+r.name+'?'))return;
+  await saveRoute(r?{...r,stops:[...r.stops,...stops]}:{id:uid(),name:cleanName(file),mode:'residential',points:[],stops},{open:true});
+});
+$('import').onclick=()=>$('importDialog').showModal();
+$('backup').onclick=()=>exportFile('route-builder-library.json',JSON.stringify(routes),'application/json');
+$('exportGPX').onclick=()=>{
+  const r=route();
+  if(!r)return;
+  const esc=text=>String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const waypoints=r.stops.filter(s=>s.serviceState!=='excluded'&&valid(pin(s))).map(s=>'<wpt lat="'+s.lat+'" lon="'+s.lon+'"><name>'+esc(s.address||'')+'</name></wpt>').join('');
+  const track=r.points.map(([lat,lon])=>'<trkpt lat="'+lat+'" lon="'+lon+'"/>').join('');
+  exportFile(r.name.replace(/[^a-z0-9 -]/gi,'-')+'.gpx','<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Route Builder" xmlns="http://www.topografix.com/GPX/1/1">'+waypoints+(track?'<trk><name>'+esc(r.name)+'</name><trkseg>'+track+'</trkseg></trk>':'')+'</gpx>','application/gpx+xml');
+};
+$('route').onchange=e=>select(e.target.value);
+$('rename').onclick=safe(async()=>{const r=route(),name=prompt('Route name',r.name)?.trim();if(name)await saveRoute({...r,name})});
+$('remove').onclick=safe(async()=>{
+  const r=route();if(!confirm('Delete '+r.name+' from this device?'))return;
+  const remaining=routes.filter(x=>x!==r);
+  await write([['order',remaining.map(x=>x.id)]],['route:'+active,'run:'+active]);
+  routes=remaining;delete runs[active];select(routes[0]?.id||null);msg('Route deleted from this device.');
+});
+$('replaceTrack').onclick=()=>$('fileTrack').click();
+$('draw').onclick=()=>{if(!map){msg('Drawing needs the map to load.');return;}drawn=[];drawing.setLatLngs(drawn);$('drawPanel').hidden=false;};
+$('drawUndo').onclick=()=>{drawn?.pop();drawing?.setLatLngs(drawn||[])};
+$('drawCancel').onclick=()=>{drawn=null;drawing?.setLatLngs([]);$('drawPanel').hidden=true;};
+$('drawSave').onclick=safe(async()=>{
+  const r=route();if(!drawn||drawn.length<2)throw Error('Draw at least two points.');
+  const points=drawn.slice();
+  const stops=r.stops.map(s=>{const copy={...s,streetOrderReview:pickup(s)};delete copy.rb20Pass;delete copy.gpxSequence;return copy;});
+  await saveRoute({id:uid(),name:r.name+' • Drawn path',mode:r.mode,points,rbRecordedPoints:points,stops},{open:true,message:'Drawn copy saved. Sequence stops for the new line.'});
+});
+function editedStop(change){
+  return safe(async()=>{
+    const r=route(),s=r?.stops.find(x=>x.id===selected);
+    if(s)await saveRoute(change(r,s));
+  });
+}
+function changedPass(s,changes){
+  const copy={...s,...changes,streetOrderReview:true};
+  delete copy.rb20Pass;delete copy.gpxSequence;
+  return copy;
+}
+$('movePin').onclick=()=>{
+  if(!map){msg('Pin placement needs the map.');return;}
+  placingPin=true;msg('Tap the map to place the selected customer pin.');
+};
+$('pickupSide').onchange=editedStop((r,s)=>({...r,stops:r.stops.map(x=>x===s?changedPass(s,{pickupMode:$('pickupSide').value,bothSidesSinglePass:false}):x)}));
+$('confirmStop').onclick=editedStop((r,s)=>({...r,stops:r.stops.map(x=>x===s?{...s,serviceState:'confirmed',permanent:true}:x)}));
+$('move').onclick=editedStop((r,s)=>{
+  const n=Number($('moveNumber').value),stops=r.stops.filter(x=>x!==s);
+  if(!Number.isInteger(n)||n<1||n>r.stops.length)throw Error('Enter a valid stop number.');
+  stops.splice(n-1,0,s);return {...r,stops,manualOrderActive:true};
+});
+$('sequence').onclick=safe(async()=>{
+  const r=route();
+  if(r.points.length<2||!r.stops.length)throw Error('Import a track and stops first.');
+  msg('Matching customer stops to the recorded drive…');
+  await new Promise(resolve=>setTimeout(resolve,20));
+  const matches=RB16Engine.match(r.points,r.stops,r.mode,r.firstPickupIndex||0).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
+  const stops=matches.map(h=>({...h.s,gpxSequence:h.seq,streetOrderReview:h.review,rbMatchReason:h.reason}));
+  const count=stops.filter(s=>pickup(s)&&reviewFlag(s)).length;
+  await saveRoute({...r,id:uid(),name:r.name+' • Recorded sequence',stops,manualOrderActive:true,rbSequenceKind:'recorded'},{open:true,message:'Recorded drive preserved. '+count+' confirmed pickups need their pass reviewed.'});
+});
+function clearReview(){
+  reviewOptions=[];$('passReview').hidden=true;$('passReview').replaceChildren();passLine?.setLatLngs([]);
+}
+function projection(p,a,b){
+  const c=Math.cos(p[0]*Math.PI/180),x=(b[1]-a[1])*c,y=b[0]-a[0];
+  const u=(p[1]-a[1])*c,v=p[0]-a[0],len=Math.hypot(x,y);
+  const t=Math.max(0,Math.min(1,(x*u+y*v)/(len*len||1)));
+  return {t,meters:111195*Math.hypot(u-t*x,v-t*y),side:111195*(x*v-y*u)/(len||1)};
+}
+function eligiblePasses(r,s){
+  if(!valid(pin(s)))return [];
+  const side=r.mode==='commercial'||s.pickupMode==='either'||s.bothSidesSinglePass?0:s.pickupMode==='opposite'?1:-1;
+  const passes=[];
+  for(let i=r.firstPickupIndex||0;i<r.points.length-1;i++){
+    const a=r.points[i],b=r.points[i+1],length=dist(a,b);
+    if(length<.2||length>250)continue;
+    const q=projection(pin(s),a,b);
+    if(q.meters>75||(side&&q.side*side<-.5))continue;
+    const pos=pathDistance[i]+length*q.t;
+    const prior=passes.at(-1);
+    if(prior&&pos-prior.end<=24){
+      prior.end=pos;
+      if(q.meters<prior.q.meters)Object.assign(prior,{i,q,pos});
+    }else passes.push({i,q,pos,end:pos});
+  }
+  return passes;
+}
+function openReview(s){
+  clearReview();
+  const r=route();choose(s);
+  $('passReview').hidden=false;
+  const title=document.createElement('p');
+  title.textContent=s.rbMatchReason||'Check the pickup location and travel direction.';
+  $('passReview').append(title);
+  reviewOptions=eligiblePasses(r,s);
+  if(!reviewOptions.length){title.textContent=valid(pin(s))?'No nearby pass matches this pickup side.':'This address needs a map pin.';return;}
+  const picker=document.createElement('select');
+  const approve=document.createElement('button');approve.textContent='Confirm selected pass';approve.className='primary';
+  picker.setAttribute('aria-label','Recorded pass');
+  picker.replaceChildren(...reviewOptions.map((p,i)=>new Option('Pass '+(i+1)+' · mile '+(p.pos/1609.344).toFixed(2)+' · '+Math.round(p.q.meters)+' m from pin',i)));
+  const preview=()=>{
+    const {i}=reviewOptions[Number(picker.value)],a=r.points[i],b=r.points[i+1];
+    const head=(Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI+360)%360;
+    const direction=['N','NE','E','SE','S','SW','W','NW'][Math.round(head/45)%8];
+    title.textContent='Travel direction: '+direction;
+    passLine?.setLatLngs([a,b]);if(map)map.panTo(b);
+  };
+  picker.onchange=preview;
+  approve.onclick=safe(async()=>{
+    const {i,q}=reviewOptions[Number(picker.value)];
+    const rb20Pass={j:i,segment:JSON.stringify([r.points[i],r.points[i+1]]),lat:s.lat,lon:s.lon,address:s.address,pickupMode:s.pickupMode,both:!!s.bothSidesSinglePass};
+    await saveRoute({...r,stops:r.stops.map(x=>x===s?{...s,rb20Pass,gpxSequence:i+q.t,streetOrderReview:false,rbMatchReason:'Driver-confirmed recorded pass'}:x)},{message:'Pass saved. Sequence again to apply it to the stop order.'});
+    clearReview();
+  });
+  $('passReview').append(picker,approve);preview();
+}
+$('review').onclick=()=>{
+  const r=route(),flagged=r?.stops.filter(reviewFlag)||[];
+  const s=flagged[(flagged.findIndex(x=>x.id===selected)+1)%flagged.length];
+  if(s)openReview(s);else msg('No stops are flagged for review.');
+};
+let marking=false;
+async function mark(value,expected=nextStop()){
+  if(marking||!expected||expected!==nextStop())return;
+  marking=true;
+  const id=active,old=runs[id]||{marks:{},history:[]};
+  try{
+    const updated={marks:{...old.marks,[expected.id]:value},history:[...old.history,expected.id]};
+    await write([['run:'+id,updated]]);runs[id]=updated;
+    if(active===id){clearMotion();refresh();$('gpsStatus').textContent=value+' saved on this device.';}
+  }finally{marking=false}
+}
+$('complete').onclick=safe(()=>mark('Complete'));
+$('notOut').onclick=safe(()=>mark('Not Out'));
+$('skip').onclick=safe(()=>mark('Skipped'));
+$('undoDriver').onclick=safe(async()=>{
+  const id=active,old=runs[id];if(!old?.history.length||marking)return;
+  marking=true;
+  try{
+    const updated={marks:{...old.marks},history:old.history.slice(0,-1)};
+    delete updated.marks[old.history.at(-1)];
+    await write([['run:'+id,updated]]);runs[id]=updated;clearMotion();refresh();
+  }finally{marking=false}
+});
+$('resetDriver').onclick=safe(async()=>{
+  const id=active;if(!id||marking||!confirm('Clear completed, skipped and Not Out statuses for this run?'))return;
+  marking=true;
+  try{await write([],['run:'+id]);delete runs[id];clearMotion();refresh()}finally{marking=false}
+});
+$('auto').onchange=clearMotion;
+async function locationFix(fix){
+  const p=[fix.coords.latitude,fix.coords.longitude],now=fix.timestamp;
+  placeTruck(p);
+  const previous=lastFix;lastFix={p,now};
+  const r=route(),s=nextStop();
+  if(!$('auto').checked||!s||reviewFlag(s)||!previous)return;
+  const j=Math.floor(s.gpxSequence),a=r.points[j],b=r.points[j+1];
+  if(!valid(a)||!valid(b)||fix.coords.accuracy>18){parkedAt=0;leftAt=0;armedStop=null;return;}
+  const q=projection(pin(s),a,b),dx=b[0]-a[0],dy=b[1]-a[1];
+  const target=[a[0]+q.t*dx,a[1]+q.t*dy];
+  const distance=dist(p,target),travel=dist(previous.p,p),seconds=(now-previous.now)/1000;
+  const sameDirection=(p[0]-previous.p[0])*dx+(p[1]-previous.p[1])*dy*Math.cos(p[0]*Math.PI/180)**2>0;
+  if(seconds<=0||seconds>8){parkedAt=0;leftAt=0;armedStop=null;return;}
+  if(distance<=13&&travel/seconds<=1.2&&(fix.coords.speed==null||fix.coords.speed<1.5)){
+    if(!parkedAt)parkedAt=now;
+    if(now-parkedAt>=3000){armedStop=s.id;leftAt=0;$('gpsStatus').textContent='Pickup detected. Tap Not Out if needed.';}
+    return;
+  }
+  parkedAt=0;
+  if(armedStop!==s.id)return;
+  if(distance>38&&!leftAt){armedStop=null;return;}
+  if(travel>=2&&sameDirection&&distance>=9&&!leftAt)leftAt=now;
+  if(leftAt&&now-leftAt>=2300&&distance>=14)await mark('Complete',s);
+}
+$('gps').onclick=()=>{
+  if(watch!==null){
+    navigator.geolocation.clearWatch(watch);watch=null;clearMotion();$('gps').textContent='Start GPS';$('gpsStatus').textContent='GPS stopped.';return;
+  }
+  if(!navigator.geolocation){$('gpsStatus').textContent='GPS unavailable.';return;}
+  watch=navigator.geolocation.watchPosition(safe(locationFix),err=>{$('gpsStatus').textContent=err.message;},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  $('gps').textContent='Stop GPS';$('gpsStatus').textContent='Waiting for location…';
+};
+function halt(){cancelAnimationFrame(frame);frame=0;lastFrame=0;$('play').textContent='Play'}
+function demoPosition(position){
+  const points=route()?.points||[],total=pathDistance.at(-1)||0;
+  if(!points.length||!total)return;
+  playback=Math.max(0,Math.min(total,position));
+  let lo=0,hi=pathDistance.length-1;
+  while(lo+1<hi){const m=(lo+hi)>>1;if(pathDistance[m]<=playback)lo=m;else hi=m;}
+  const f=(playback-pathDistance[lo])/(pathDistance[hi]-pathDistance[lo]||1);
+  const a=points[lo],b=points[hi];
+  placeTruck([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])]);
+  $('seek').value=Math.round(playback/total*1000);
+  $('demoStatus').textContent=(playback/1609.344).toFixed(2)+' / '+(total/1609.344).toFixed(2)+' miles';
+}
+function demoTick(now){
+  if(lastFrame)demoPosition(playback+Math.min(now-lastFrame,250)/1000*5*Number($('speed').value));
+  lastFrame=now;
+  if(playback>=pathDistance.at(-1))halt();else frame=requestAnimationFrame(demoTick);
+}
+$('play').onclick=()=>{
+  if(frame){halt();return;}
+  if(playback>=pathDistance.at(-1))demoPosition(0);
+  $('play').textContent='Pause';frame=requestAnimationFrame(demoTick);
+};
+$('seek').oninput=e=>demoPosition(Number(e.target.value)/1000*(pathDistance.at(-1)||0));
+$('restart').onclick=()=>{halt();demoPosition(0);};
+document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
+  if(mode===button.dataset.mode)return;
+  resetView();mode=button.dataset.mode;
+  for(const id of ['master','driver','demo'])$(id).hidden=id!==mode;
+  document.querySelectorAll('[data-mode]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));
+  if(mode!=='master')drawing?.setLatLngs([]);
+  msg('');refresh();map?.invalidateSize();
+});
+$('fit').onclick=fit;
+$('sat').onclick=()=>{
+  if(!map)return;
+  const switchToSat=map.hasLayer(street);
+  map.removeLayer(switchToSat?street:satellite);
+  (switchToSat?satellite:street).addTo(map);
+  $('sat').setAttribute('aria-pressed',String(switchToSat));
+};
+$('showPins').onchange=drawPins;
+$('filter').onchange=()=>{page=0;showList()};
+$('prev').onclick=()=>{page--;showList()};
+$('nextPage').onclick=()=>{page++;showList()};
+refresh();
+safe(async()=>{
+  const order=await read('order')||[];
+  const loaded=await Promise.all(order.map(async id=>[await read('route:'+id),await read('run:'+id)]));
+  routes=loaded.map(([r])=>r).filter(Boolean);
+  for(const [r,run] of loaded)if(r&&run)runs[r.id]=run;
+  select(routes[0]?.id||null);
+  if(routes.length)msg('Routes loaded from this device.');
+})();
+</script>
+</body>
+</html>
