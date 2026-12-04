@@ -12,7 +12,7 @@
 :root{color-scheme:dark;font:15px system-ui,sans-serif;background:#102523;color:#ecf4ef;--muted:#a9c0b8;--line:#39524d;--accent:#a9e4af}
 *{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number],input[type=search]{background:#233b36;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.primary{background:var(--accent);color:#112a20;border-color:transparent;font-weight:650}
 .shell{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}header strong{font-size:19px}nav,.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.pin-house{font-size:10px;color:#152d28;background:#f4fff9;padding:1px 3px;border:1px solid #60766d;border-radius:3px;white-space:nowrap}.leaflet-tooltip.pin-house:before{display:none}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
+main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-selected{background:#c5b0ff;color:#19112c;outline:2px solid #4e3099}.pin-excluded{opacity:.58}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.pin-house{font-size:10px;color:#152d28;background:#f4fff9;padding:1px 3px;border:1px solid #60766d;border-radius:3px;white-space:nowrap}.leaflet-tooltip.pin-house:before{display:none}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
 @media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(210px,54%) minmax(0,1fr)}.map-wrap{grid-row:1}aside{grid-row:2;padding:11px}header{padding:8px 10px}nav button{min-height:38px;padding:6px 10px}}
 </style>
 </head>
@@ -42,7 +42,14 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p>
 </section>
-<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option></select><div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
+<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select>
+<button id="bulkMode" aria-pressed="false">Select multiple pins</button>
+<div id="bulkPanel" hidden>
+<p class="muted">Tap pins on the map or stops in the list to select them. Excluded stops stay in the route backup and are skipped in Driver.</p>
+<output id="bulkCount" class="status" aria-live="polite"></output>
+<div class="actions"><button id="selectMatches">Select matches</button><button id="clearSelection">Clear selection</button><button id="excludeSelected" class="primary">Exclude selected</button><button id="includeSelected">Include selected</button></div>
+</div>
+<div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
 </aside>
 <div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="sat" aria-pressed="false">Satellite</button></div></div>
 </main>
@@ -242,6 +249,8 @@ const safe=(work)=>async(...args)=>{
   try{await work(...args)}catch(error){msg(error.message||String(error))}
 };
 let routes=[],runs={},active=null,mode='master',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
+let bulk=false,bulkSaving=false;
+const selectedPins=new Set();
 let playback=0,frame=0,lastFrame=0,pathDistance=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null;
 let map,street,satellite,line,pins,drawing,passLine;
 if(typeof L!=='undefined'){
@@ -288,11 +297,16 @@ function drawPins(){
   const bounds=map.getBounds().pad(.08),numbers=map.getZoom()>=17,diameter=numbers?26:8;
   rows().forEach(({stop,i})=>{
     const p=pin(stop);
-    if(!valid(p)||stop.serviceState==='excluded'||!bounds.contains(p))return;
-    const flag=reviewFlag(stop),focus=stop.id===selected||stop===upcoming;
+    const excluded=stop.serviceState==='excluded';
+    if(!valid(p)||!bounds.contains(p)||(excluded&&!(mode==='master'&&$('filter').value==='excluded')))return;
+    const flag=reviewFlag(stop),focus=stop.id===selected||stop===upcoming,chosen=selectedPins.has(stop.id);
     const cls=numbers?'pin':'pin-dot';
-    const icon=L.divIcon({className:cls+(flag?' '+cls+'-warning':'')+(focus?' pin-active':''),html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
-    const marker=L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus?1000:0}).on('click',()=>{if(drawn||placingPin)return;choose(stop);}).addTo(pins);
+    const style=cls+(flag?' '+cls+'-warning':'')+(focus?' pin-active':'')+(excluded?' pin-excluded':'')+(chosen?' pin-selected':'');
+    const icon=L.divIcon({className:style,html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
+    const marker=L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus||chosen?1000:0}).on('click',()=>{
+      if(drawn||placingPin)return;
+      if(bulk)togglePin(stop.id);else choose(stop);
+    }).addTo(pins);
     const house=String(stop.address||'').match(/^\s*(\d+[A-Za-z]?)(?:\s|$)/)?.[1];
     if(map.getZoom()>=19&&$('houseNumbers').checked&&house){
       const label=document.createElement('span');label.textContent=house;
@@ -300,25 +314,58 @@ function drawPins(){
     }
   });
 }
-function showList(){
+function matchingRows(){
   const filter=$('filter').value,search=$('stopSearch').value.trim().toLowerCase(),byNumber=/^#?\d+$/.test(search);
-  const list=rows().filter(({stop,i})=>{
-    if(filter==='review'&&!reviewFlag(stop)||filter==='pending'&&(!pickup(stop)||state(stop)!=='Pending'))return false;
+  return rows().filter(({stop,i})=>{
+    if(filter==='review'&&!reviewFlag(stop)||filter==='pending'&&(!pickup(stop)||state(stop)!=='Pending')||filter==='excluded'&&stop.serviceState!=='excluded')return false;
     const address=String(stop.address||'').toLowerCase();
     return !search||(byNumber&&i+1===Number(search.replace('#','')))||address.includes(search);
   });
+}
+function showList(){
+  const list=matchingRows();
   const last=Math.max(0,Math.ceil(list.length/30)-1);
   page=Math.max(0,Math.min(page,last));
   $('stops').replaceChildren(...list.slice(page*30,page*30+30).map(({stop,i})=>{
     const button=document.createElement('button');
     button.type='button';button.className='stop'+(reviewFlag(stop)?' warning':'');
     button.textContent=(i+1)+'. '+(stop.address||'Unnamed stop')+(mode==='driver'?' · '+state(stop):reviewFlag(stop)?' · Review':'');
-    if(stop.id===selected)button.setAttribute('aria-current','true');
-    button.onclick=()=>choose(stop);
+    if(stop.serviceState==='excluded'&&mode!=='driver')button.append(' · Excluded');
+    if(bulk){
+      button.setAttribute('aria-pressed',String(selectedPins.has(stop.id)));
+      button.onclick=()=>togglePin(stop.id);
+    }else{
+      if(stop.id===selected)button.setAttribute('aria-current','true');
+      button.onclick=()=>choose(stop);
+    }
     return button;
   }));
   $('prev').disabled=page===0;$('nextPage').disabled=page===last;
   $('page').textContent=list.length?String(page+1)+' / '+String(last+1):'0 stops';
+  updateBulk(list);
+}
+function updateBulk(list){
+  $('bulkMode').hidden=mode!=='master';
+  $('bulkMode').disabled=!route()?.stops.length||bulkSaving;
+  $('bulkMode').setAttribute('aria-pressed',String(bulk));
+  $('bulkMode').textContent=bulk?'Done selecting':'Select multiple pins';
+  $('bulkPanel').hidden=!bulk;
+  if(!bulk)return;
+  const selectedRows=route().stops.filter(s=>selectedPins.has(s.id));
+  const included=selectedRows.filter(s=>s.serviceState!=='excluded').length;
+  const excluded=selectedRows.length-included;
+  $('bulkCount').textContent=selectedRows.length+' selected';
+  $('clearSelection').disabled=!selectedRows.length||bulkSaving;
+  $('selectMatches').disabled=!list.length||bulkSaving||(!$('stopSearch').value.trim()&&$('filter').value==='all');
+  $('excludeSelected').disabled=!included||bulkSaving;
+  $('includeSelected').disabled=!excluded||bulkSaving;
+  $('excludeSelected').textContent=included?'Exclude '+included+' selected':'Exclude selected';
+  $('includeSelected').textContent=excluded?'Include '+excluded+' selected':'Include selected';
+}
+function togglePin(id){
+  if(bulkSaving)return;
+  if(selectedPins.has(id))selectedPins.delete(id);else selectedPins.add(id);
+  showList();drawPins();
 }
 function choose(s){
   if(s.id!==selected){placingPin=false;clearReview();}
@@ -361,7 +408,7 @@ function resetView(){
   if(truck){truck.remove();truck=null;}
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   watch=null;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
-  drawn=null;placingPin=false;selected=null;page=0;$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
+  drawn=null;placingPin=false;selected=null;page=0;bulk=false;selectedPins.clear();$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
 }
 function select(id,refit=true){
   resetView();active=id;$('stopSearch').value='';
@@ -511,13 +558,47 @@ $('pickupSide').onchange=editedStop((r,s)=>{
   const side=$('pickupSide').value;
   return {...r,stops:r.stops.map(x=>x===s?changedPass(s,{pickupMode:side==='both'?'either':side,bothSidesSinglePass:side==='both'}):x)};
 });
+function changeExclusion(s,exclude){
+  if(exclude)return {...s,rbExcludedFrom:s.serviceState||'confirmed',serviceState:'excluded'};
+  const restored={...s,serviceState:s.rbExcludedFrom||'confirmed'};
+  delete restored.rbExcludedFrom;
+  return restored;
+}
 $('excludeStop').onclick=safe(async()=>{
   const r=route(),s=r?.stops.find(x=>x.id===selected);
   if(!s)return;
-  const serviceState=s.serviceState==='excluded'?'confirmed':'excluded';
-  await saveRoute({...r,stops:r.stops.map(x=>x===s?{...s,serviceState}:x)});
-  $('excludeStop').textContent=serviceState==='excluded'?'Include stop':'Exclude stop';
+  const exclude=s.serviceState!=='excluded';
+  await saveRoute({...r,stops:r.stops.map(x=>x===s?changeExclusion(s,exclude):x)});
+  $('excludeStop').textContent=exclude?'Include stop':'Exclude stop';
 });
+$('bulkMode').onclick=()=>{
+  bulk=!bulk;selectedPins.clear();
+  selected=null;placingPin=false;drawn=null;drawing?.setLatLngs([]);
+  $('drawPanel').hidden=true;$('stopEditor').hidden=true;
+  clearReview();showList();drawPins();
+};
+$('selectMatches').onclick=()=>{
+  if(bulkSaving||!bulk)return;
+  for(const {stop} of matchingRows())selectedPins.add(stop.id);
+  showList();drawPins();
+};
+$('clearSelection').onclick=()=>{selectedPins.clear();showList();drawPins();};
+function applySelected(exclude){
+  return safe(async()=>{
+    const r=route();
+    if(!bulk||bulkSaving||!r)return;
+    const targets=new Set(r.stops.filter(s=>selectedPins.has(s.id)&&(s.serviceState==='excluded')!==exclude).map(s=>s.id));
+    const verb=exclude?'Exclude':'Include';
+    if(!targets.size||!confirm(verb+' '+targets.size+' stops on '+r.name+'?'))return;
+    bulkSaving=true;
+    try{
+      await saveRoute({...r,stops:r.stops.map(s=>targets.has(s.id)?changeExclusion(s,exclude):s)},{message:targets.size+(exclude?' stops excluded. Use Excluded stops to include them again.':' stops included again.')});
+      for(const id of targets)selectedPins.delete(id);
+    }finally{bulkSaving=false;showList();drawPins();}
+  });
+}
+$('excludeSelected').onclick=applySelected(true);
+$('includeSelected').onclick=applySelected(false);
 $('addStop').onclick=safe(async()=>{
   const r=route(),address=prompt('Customer address')?.trim();
   if(!address)return;
@@ -732,7 +813,7 @@ $('showPins').onchange=drawPins;
 $('houseNumbers').onchange=drawPins;
 $('stopSearch').oninput=()=>{page=0;showList();};
 for(const id of ['estimateSpeed','estimatePickup','estimateExtra'])$(id).oninput=showEstimate;
-$('filter').onchange=()=>{page=0;showList()};
+$('filter').onchange=()=>{page=0;showList();drawPins();};
 $('prev').onclick=()=>{page--;showList()};
 $('nextPage').onclick=()=>{page++;showList()};
 refresh();
