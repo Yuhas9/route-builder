@@ -63,7 +63,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
-<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
+<label for="sequenceTrack">Recorded track to sequence</label><select id="sequenceTrack"></select><div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
 <details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
 <div id="passReview" hidden></div>
 <div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="editAddress">Edit address</button><button id="reviewStop">Review this stop</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
@@ -336,7 +336,7 @@ function lineForMode(value){
 const matchingMode=r=>lineForMode(r.mode)==='residential'?'residential':'commercial';
 const defaultPickup=mode=>lineForMode(mode)==='residential'?'right':'either';
 let activeLine='residential',routeByLine={};
-let routes=[],runs={},active=null,mode='master',driverFilter='all',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
+let routes=[],runs={},active=null,sequenceTrackId=null,mode='master',driverFilter='all',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
 let bulk=false,bulkSaving=false;
 const stopUndos=new Map(),routeWrites=new Set();
 const stopMetadata=['manualOrderActive','rbFirstStopId','rbLastStopId','rbSequenceKind','rbRebuildSequenced'];
@@ -517,6 +517,7 @@ function refresh(){
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
+  if(mode==='master')updateSequenceTracks(r);
   $('manageRoutes').disabled=!routes.length;
   $('undoStopEdit').disabled=!r||!stopUndos.has(r.id)||routeWrites.has(r.id);
   $('dropPin').hidden=mode!=='master';
@@ -587,7 +588,7 @@ function resetView(){
   drawn=null;placingPin=false;updateDropPin(false);selected=null;page=0;bulk=false;selectedPins.clear();$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
 }
 function select(id,refit=true){
-  resetView();active=id;driverFilter='all';$('stopSearch').value='';
+  resetView();active=id;sequenceTrackId=id;driverFilter='all';$('stopSearch').value='';
   const r=route(),points=r?.points||[];
   if(r)activeLine=lineForMode(r.mode);
   routeByLine[activeLine]=id;
@@ -1075,17 +1076,49 @@ $('move').onclick=editedStop((r,s)=>{
   if(!Number.isInteger(n)||n<1||n>r.stops.length)throw Error('Enter a valid stop number.');
   stops.splice(n-1,0,s);return {...r,stops,manualOrderActive:true};
 });
+function savedRecordedTrack(r){
+  if(!r)return [];
+  return [r.rbRecordedPoints,r.rbOriginalSnapshot?.points,r.points].find(points=>Array.isArray(points)&&points.length>=2)||[];
+}
+function updateSequenceTracks(r){
+  const alternatives=r?routes.filter(x=>x.id!==r.id&&lineForMode(x.mode)===lineForMode(r.mode)&&savedRecordedTrack(x).length):[];
+  const choices=r?[r,...alternatives]:[];
+  if(!choices.some(x=>x.id===sequenceTrackId))sequenceTrackId=r?.id||null;
+  $('sequenceTrack').replaceChildren(...choices.map(x=>{
+    const title=x===r?'This route':x.name;
+    return new Option(title+' · '+savedRecordedTrack(x).length.toLocaleString()+' points',x.id);
+  }));
+  $('sequenceTrack').value=sequenceTrackId||'';
+  $('sequenceTrack').disabled=!choices.length;
+  const source=routes.find(x=>x.id===sequenceTrackId);
+  $('sequence').disabled=!r?.stops.length||!savedRecordedTrack(source).length;
+}
+$('sequenceTrack').onchange=e=>{sequenceTrackId=e.target.value;updateSequenceTracks(route());};
 $('sequence').onclick=safe(async()=>{
-  const r=route();
-  if(r.points.length<2||!r.stops.length)throw Error('Import a track and stops first.');
-  msg('Matching customer stops to the recorded drive…');
+  const r=route(),source=routes.find(x=>x.id===sequenceTrackId)||r;
+  const points=savedRecordedTrack(source);
+  if(points.length<2||!points.every(valid)||!r?.stops.length)throw Error('Choose a valid recorded track and a route with stops first.');
+  const changedTrack=points!==r.points&&(points.length!==r.points.length||points.some((p,i)=>p[0]!==r.points[i]?.[0]||p[1]!==r.points[i]?.[1]));
+  const switchedSource=source.id!==r.id;
+  const inputStops=changedTrack?r.stops.map(s=>{
+    if(!s.rb20Pass)return s;
+    const copy={...s};delete copy.rb20Pass;return copy;
+  }):r.stops;
+  const first=changedTrack?0:r.firstPickupIndex||0;
+  msg('Matching customer stops to '+source.name+' ('+points.length.toLocaleString()+' recorded points)…');
   await new Promise(resolve=>setTimeout(resolve,20));
-  const matches=RB16Engine.match(r.points,r.stops,matchingMode(r),r.firstPickupIndex||0).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
-  if(route()!==r)throw Error('Route changed while matching stops. Try again.');
+  const matches=RB16Engine.match(points,inputStops,matchingMode(r),first).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
+  if(route()!==r||routes.find(x=>x.id===source.id)!==source||sequenceTrackId!==source.id)throw Error('Route or recording changed while matching stops. Try again.');
   const stops=matches.map(h=>({...h.s,gpxSequence:h.seq,streetOrderReview:h.review,rbMatchReason:h.reason}));
   const count=stops.filter(s=>pickup(s)&&reviewFlag(s)).length;
-  const version=r.rbRebuildSequenced?r:{...r,id:uid(),name:r.name+' • Recorded sequence'};
-  await saveRoute({...version,stops,manualOrderActive:true,rbSequenceKind:'recorded',rbRebuildSequenced:true},{open:!r.rbRebuildSequenced,message:'Recorded drive preserved. '+count+' confirmed pickups need their pass reviewed.'});
+  const newVersion=!r.rbRebuildSequenced||switchedSource||changedTrack;
+  const version=newVersion?{...r,id:uid(),name:r.name+' • Recorded sequence'+(switchedSource?' ('+points.length.toLocaleString()+' points)':'')}:r;
+  const sequenced={...version,points,rbRecordedPoints:points,stops,manualOrderActive:true,rbSequenceKind:'recorded',rbRebuildSequenced:true};
+  if(changedTrack){
+    delete sequenced.firstPickupIndex;
+    delete sequenced.dumpMarkers;
+  }
+  await saveRoute(sequenced,{open:newVersion,message:'Sequenced using '+points.length.toLocaleString()+' recorded points. '+count+' confirmed pickups need their pass reviewed.'});
 });
 function clearReview(){
   reviewOptions=[];$('passReview').hidden=true;$('passReview').replaceChildren();passLine?.setLatLngs([]);
