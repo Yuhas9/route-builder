@@ -42,7 +42,7 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p><p id="demoPickups" class="muted"></p>
 </section>
-<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select>
+<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="highlightReview" type="checkbox"> Highlight stops needing review</label><label><input id="houseNumbers" type="checkbox"> House numbers at street zoom</label><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select>
 <button id="bulkMode" aria-pressed="false">Select multiple pins</button>
 <div id="bulkPanel" hidden>
 <p class="muted">Tap pins on the map or stops in the list to select them. Excluded stops stay in the route backup and are skipped in Driver.</p>
@@ -289,6 +289,7 @@ function placeTruck(point){
   else truck.setLatLng(point);
   if($('follow').checked)map.panTo(point,{animate:false});
 }
+function highlightReview(){return $("highlightReview").checked||$("filter").value==="review";}
 function drawPins(){
   if(!map)return;
   pins.clearLayers();
@@ -299,7 +300,7 @@ function drawPins(){
     const p=pin(stop);
     const excluded=stop.serviceState==='excluded';
     if(!valid(p)||!bounds.contains(p)||(excluded&&!(mode==='master'&&$('filter').value==='excluded')))return;
-    const flag=reviewFlag(stop),focus=stop.id===selected||stop===upcoming,chosen=selectedPins.has(stop.id);
+    const flag=highlightReview()&&reviewFlag(stop),focus=stop.id===selected||stop===upcoming,chosen=selectedPins.has(stop.id);
     const cls=numbers?'pin':'pin-dot';
     const style=cls+(flag?' '+cls+'-warning':'')+(focus?' pin-active':'')+(excluded?' pin-excluded':'')+(chosen?' pin-selected':'');
     const icon=L.divIcon({className:style,html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
@@ -328,7 +329,7 @@ function showList(){
   page=Math.max(0,Math.min(page,last));
   $('stops').replaceChildren(...list.slice(page*30,page*30+30).map(({stop,i})=>{
     const button=document.createElement('button');
-    button.type='button';button.className='stop'+(reviewFlag(stop)?' warning':'');
+    button.type='button';button.className='stop'+(highlightReview()&&reviewFlag(stop)?' warning':'');
     button.textContent=(i+1)+'. '+(stop.address||'Unnamed stop')+(mode==='driver'?' · '+state(stop):reviewFlag(stop)?' · Review':'');
     if(stop.serviceState==='excluded'&&mode!=='driver')button.append(' · Excluded');
     if(bulk){
@@ -899,6 +900,7 @@ $('sat').onclick=()=>{
   $('sat').setAttribute('aria-pressed',String(switchToSat));
 };
 $('showPins').onchange=drawPins;
+$('highlightReview').onchange=()=>{showList();drawPins();};
 $('houseNumbers').onchange=drawPins;
 $('stopSearch').oninput=()=>{page=0;showList();};
 for(const id of ['estimateSpeed','estimatePickup','estimateExtra'])$(id).oninput=showEstimate;
