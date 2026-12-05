@@ -38,7 +38,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <aside>
 <section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
-<div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button></div>
+<div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
 <div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
@@ -268,6 +268,8 @@ const safe=(work)=>async(...args)=>{
 };
 let routes=[],runs={},active=null,mode='master',driverFilter='all',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
 let bulk=false,bulkSaving=false;
+const stopUndos=new Map(),routeWrites=new Set();
+const stopMetadata=['manualOrderActive','rbFirstStopId','rbLastStopId','rbSequenceKind','rbRebuildSequenced'];
 const selectedPins=new Set();
 let pdfDownloading=false;
 let playback=0,frame=0,lastFrame=0,pathDistance=[],demoSchedule=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null,approachedAt=0;
@@ -436,6 +438,7 @@ function refresh(){
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
+  $('undoStopEdit').disabled=!r||!stopUndos.has(r.id)||routeWrites.has(r.id);
   $('dropPin').hidden=mode!=='master';
   $('dropPin').disabled=!r||!map||addingMapStop;
   $('houseNumbers').disabled=!map;
@@ -512,16 +515,54 @@ function select(id,refit=true){
   refresh();
 }
 async function saveRoute(r,{open=false,message='Saved on this device.',run}={}){
-  const found=routes.some(x=>x.id===r.id);
+  const previous=routes.find(x=>x.id===r.id);
+  if(routeWrites.has(r.id))throw Error('This route is still saving. Try again.');
   const entries=[['route:'+r.id,r]];
-  if(!found)entries.push(['order',[...routes.map(x=>x.id),r.id]]);
+  if(!previous)entries.push(['order',[...routes.map(x=>x.id),r.id]]);
   if(run)entries.push(['run:'+r.id,run]);
-  await write(entries);
-  if(run)runs[r.id]=run;
-  if(found)routes=routes.map(x=>x.id===r.id?r:x);else routes.push(r);
+  const isStopEdit=previous&&previous.stops!==r.stops;
+  const undo=isStopEdit?{stops:previous.stops,metadata:Object.fromEntries(stopMetadata.map(key=>[key,previous[key]]))}:null;
+  if(undo){
+    if(run){undo.previousRun=runs[r.id];undo.savedRun=run;}
+    entries.push(['stopUndo:'+r.id,undo]);
+  }
+  routeWrites.add(r.id);
+  if(active===r.id)$('undoStopEdit').disabled=true;
+  try{
+    await write(entries);
+    if(undo)stopUndos.set(r.id,undo);
+    if(run)runs[r.id]=run;
+    if(previous)routes=routes.map(x=>x.id===r.id?r:x);else routes.push(r);
+  }finally{
+    routeWrites.delete(r.id);
+    $('undoStopEdit').disabled=!stopUndos.has(active)||routeWrites.has(active);
+  }
   if(open)select(r.id);else{clearReview();refresh();}
   msg(message);
 }
+$('undoStopEdit').onclick=safe(async()=>{
+  const r=route(),undo=r&&stopUndos.get(r.id);
+  if(!undo||routeWrites.has(r.id))return;
+  const restored={...r,stops:undo.stops};
+  for(const key of stopMetadata){
+    if(undo.metadata[key]===undefined)delete restored[key];
+    else restored[key]=undo.metadata[key];
+  }
+  const entries=[['route:'+r.id,restored]];
+  const restoreRun=undo.previousRun&&JSON.stringify(runs[r.id])===JSON.stringify(undo.savedRun);
+  if(restoreRun)entries.push(['run:'+r.id,undo.previousRun]);
+  routeWrites.add(r.id);$('undoStopEdit').disabled=true;
+  try{
+    await write(entries,['stopUndo:'+r.id]);
+    routes=routes.map(x=>x.id===r.id?restored:x);
+    if(restoreRun)runs[r.id]=undo.previousRun;
+    stopUndos.delete(r.id);
+    if(active===r.id){select(r.id,false);msg('Last stop edit undone.');}
+  }finally{
+    routeWrites.delete(r.id);
+    $('undoStopEdit').disabled=!stopUndos.has(active)||routeWrites.has(active);
+  }
+});
 function normalize(r){
   if(!r||!Array.isArray(r.points)||!r.points.every(valid)||!Array.isArray(r.stops)||r.stops.some(s=>!s||typeof s!=='object'))throw Error('A route in this file has invalid points or stops.');
   const seen=new Set();
@@ -696,10 +737,10 @@ $('exportCSV').onclick=()=>{
 $('route').onchange=e=>select(e.target.value);
 $('rename').onclick=safe(async()=>{const r=route(),name=prompt('Route name',r.name)?.trim();if(name)await saveRoute({...r,name})});
 $('remove').onclick=safe(async()=>{
-  const r=route();if(!confirm('Delete '+r.name+' from this device?'))return;
+  const r=route();if(routeWrites.has(r.id)||!confirm('Delete '+r.name+' from this device?'))return;
   const remaining=routes.filter(x=>x!==r);
-  await write([['order',remaining.map(x=>x.id)]],['route:'+active,'run:'+active]);
-  routes=remaining;delete runs[active];select(routes[0]?.id||null);msg('Route deleted from this device.');
+  await write([['order',remaining.map(x=>x.id)]],['route:'+r.id,'run:'+r.id,'stopUndo:'+r.id]);
+  routes=remaining;delete runs[r.id];stopUndos.delete(r.id);select(routes[0]?.id||null);msg('Route deleted from this device.');
 });
 $('replaceTrack').onclick=()=>$('fileTrack').click();
 $('draw').onclick=()=>{if(!map){msg('Drawing needs the map to load.');return;}updateDropPin(false);drawn=[];drawing.setLatLngs(drawn);$('drawPanel').hidden=false;};
@@ -781,7 +822,7 @@ $('deleteSelected').onclick=safe(async()=>{
   const r=route();
   if(!bulk||bulkSaving||!r)return;
   const removed=r.stops.filter(s=>selectedPins.has(s.id));
-  if(!removed.length||!confirm('Permanently delete '+removed.length+' selected stops from '+r.name+'? This removes them from the map, stop list, and Driver run. The recorded driving line stays.'))return;
+  if(!removed.length||!confirm('Delete '+removed.length+' selected stops from '+r.name+'? You can undo this until the next stop edit.'))return;
   const ids=new Set(removed.map(s=>s.id));
   const updated={...r,stops:r.stops.filter(s=>!ids.has(s.id))};
   for(const field of ['rbFirstStopId','rbLastStopId'])if(ids.has(updated[field]))delete updated[field];
@@ -1156,9 +1197,13 @@ refresh();
 safe(async()=>{
   const [savedOrder,preferred]=await Promise.all([read('order'),read('activeRoute')]);
   const order=savedOrder||[];
-  const loaded=await Promise.all(order.map(async id=>[await read('route:'+id),await read('run:'+id)]));
+  const loaded=await Promise.all(order.map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
   routes=loaded.map(([r])=>r).filter(Boolean);
-  for(const [r,run] of loaded)if(r&&run)runs[r.id]=run;
+  for(const [r,run,undo] of loaded){
+    if(!r)continue;
+    if(run)runs[r.id]=run;
+    if(undo)stopUndos.set(r.id,undo);
+  }
   select(routes.find(r=>r.id===preferred)?.id||routes[0]?.id||null);
   if(routes.length)msg('Routes loaded from this device.');
 })();
