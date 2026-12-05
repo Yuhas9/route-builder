@@ -34,26 +34,31 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 .login-card h1{margin:0 0 6px;font-size:23px}
 .login-card input{display:block;width:100%;margin:5px 0 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#102523;color:inherit}
 .login-card .actions{justify-content:space-between;margin-top:12px}
+#demoApproval{width:min(520px,93vw);max-height:90dvh;overflow:auto}
+#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
+.demo-route-choice{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.demo-route-choice small{display:block}
 </style>
 </head>
 <body>
 <main id="loginGate" class="login-gate">
 <form id="loginForm" class="login-card">
-<h1>Route Builder</h1><p class="muted">Sign in with your Route Builder account.</p>
+<h1 id="loginHeading">Route Builder</h1><p id="loginIntro" class="muted">Sign in with your Route Builder account.</p>
 <label>Email <input id="accountEmail" type="email" autocomplete="username" required></label>
 <label>Password <input id="accountPassword" type="password" autocomplete="current-password" required></label>
 <button type="submit" id="loginSubmit" class="primary" disabled>Sign in</button>
 <output id="loginStatus" class="status" role="status">Checking sign-in…</output>
-<div class="actions"><a class="demo-login" href="../demo.html">Demo sign-in</a><a class="demo-login" href="../?legacy=1">Old app</a></div>
+<div class="actions"><a class="demo-login" id="alternateLogin" href="../demo.html">Demo sign-in</a><a class="demo-login" id="legacyLogin" href="../?legacy=1">Old app</a></div>
 </form>
 </main>
 <div id="workspace" class="shell" hidden>
-<header><strong>Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
+<header><strong id="workspaceTitle">Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
 <aside>
+<p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
 <section><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
-<button id="migrateRoutes" hidden>Bring over routes saved on this device</button>
+<button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="manageDemoRoutes">Manage Demo Routes</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
@@ -65,7 +70,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </section>
 <section id="demo" hidden>
 <h2>Recorded track playback</h2>
-<p><a class="demo-login" href="../demo.html">Demo sign-in</a></p>
+<p id="demoLoginLink"><a class="demo-login" href="../demo.html">Demo sign-in</a></p>
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p><p id="demoPickups" class="muted"></p>
 </section>
@@ -90,6 +95,14 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </details>
 </section>
 </div>
+<dialog id="demoApproval">
+<h2>Manage Demo Routes</h2>
+<p class="muted">Selected routes share their saved track and customer addresses with anyone who has the demo login. This list uses the routes saved in the Master cloud library.</p>
+<p id="demoDeviceNote" class="muted"></p>
+<div id="demoRouteChoices"></div>
+<output id="demoApprovalStatus" class="status" role="status"></output>
+<div class="actions"><button id="publishDemo" class="primary" disabled>Update Demo Routes</button><form method="dialog"><button id="closeDemoApproval">Close</button></form></div>
+</dialog>
 <dialog id="importDialog"><h2>Import routes</h2><p id="importLine" class="muted"></p><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
 <label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
 <output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
@@ -256,7 +269,8 @@ const reviewFlag=s=>s.serviceState!=='excluded'&&(s.streetOrderReview||s.service
 const pickup=s=>s&&s.serviceState!=='excluded'&&s.serviceState!=='candidate';
 const uid=()=>crypto.randomUUID();
 const msg=s=>{$('status').textContent=s};
-const storage=new Promise((resolve,reject)=>{
+const isDemo=new URLSearchParams(location.search).get('demo')==='1';
+const storage=isDemo?null:new Promise((resolve,reject)=>{
   const request=indexedDB.open('route-builder-rebuild',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('records');
   request.onsuccess=()=>resolve(request.result);
@@ -295,6 +309,7 @@ function read(key){
   return readRaw(accountKey(accountId,key));
 }
 function write(entries,deletions=[]){
+  if(isDemo)return Promise.resolve();
   const id=accountId;
   if(!id)throw Error('Sign in to save routes.');
   return writeRaw(entries.map(([key,value])=>[accountKey(id,key),value]),deletions.map(key=>accountKey(id,key)));
@@ -657,6 +672,7 @@ function csvRows(text){
 }
 function fileInput(id,work){
   $(id).onchange=async event=>{
+    if(isDemo)return;
     const input=event.target,file=input.files[0],dialog=$('importDialog');
     input.value='';if(!file)return;
     $('importError').textContent='';
@@ -1274,6 +1290,70 @@ const authUrl="https://kjybascmkdxzfpkeache.supabase.co";
 const publicKey="sb_publishable_SERoskeMSXGyYVLY1t_ZcA_BrbqAQrC";
 let authClient;
 const loginMessage=text=>{$('loginStatus').textContent=text};
+const demoEmailDigest='1be81291633c40ce070dc97b7aa7316a06366efebfd39b30fc09303870ebecff';
+async function isDemoAccount(email){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(email||'').trim().toLowerCase()));
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')===demoEmailDigest;
+}
+if(isDemo){
+  document.title='Route Builder Demo';
+  $('loginHeading').textContent='Route Builder Demo';
+  $('loginIntro').textContent='Sign in with the separate demo account to use approved routes.';
+  $('loginSubmit').textContent='Sign in to Demo';
+  $('alternateLogin').textContent='Master sign-in';
+  $('alternateLogin').href='../';
+  $('legacyLogin').hidden=true;
+  $('workspaceTitle').textContent='Route Builder Demo';
+  $('demoNotice').hidden=false;
+  for(const id of ['manageDemoRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
+}
+let publishedChoices=[];
+let publishingDemo=false;
+$('manageDemoRoutes').onclick=async()=>{
+  if(isDemo||!accountId||!authClient||publishingDemo)return;
+  const choices=$('demoRouteChoices'),status=$('demoApprovalStatus');
+  $('demoApproval').showModal();choices.replaceChildren();publishedChoices=[];
+  $('publishDemo').disabled=true;$('demoDeviceNote').textContent='';status.textContent='Loading saved routes and approvals…';
+  try{
+    const approval=await authClient.rpc('get_demo_route_selection');
+    if(approval.error)throw approval.error;
+    const master=await authClient.from('route_libraries').select('data').eq('user_id',accountId).maybeSingle();
+    if(master.error)throw master.error;
+    const saved=Array.isArray(master.data?.data)?master.data.data.filter(r=>r?.id):[];
+    const selectedIds=new Set((Array.isArray(approval.data)?approval.data:[]).map(String));
+    const savedIds=new Set(saved.map(r=>String(r.id)));
+    const localOnly=routes.filter(r=>!savedIds.has(r.id)).length;
+    if(localOnly)$('demoDeviceNote').textContent=localOnly+' routes saved only on this device are unavailable for demo publishing.';
+    publishedChoices=saved.map(r=>{
+      const check=document.createElement('input');
+      check.type='checkbox';check.checked=selectedIds.has(String(r.id));
+      const label=document.createElement('label');label.className='demo-route-choice';
+      const detail=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');
+      name.textContent=r.name||'Unnamed route';
+      meta.textContent=businessLines[lineForMode(r.mode)]+' · '+(r.stops?.length||0)+' stops · '+(r.points?.length||0)+' track points';
+      detail.append(name,meta);label.append(check,detail);choices.append(label);
+      return {id:String(r.id),check};
+    });
+    $('publishDemo').disabled=!publishedChoices.length&&!selectedIds.size;
+    status.textContent=saved.length?'Select the saved routes you want to share.':'No routes are saved in the Master cloud library.';
+  }catch(error){status.textContent='Could not load demo approvals. '+(error.message||String(error));}
+};
+$('publishDemo').onclick=async()=>{
+  if(isDemo||!accountId||!authClient||publishingDemo)return;
+  const ids=publishedChoices.filter(item=>item.check.checked).map(item=>item.id);
+  if(!confirm(ids.length?'Share '+ids.length+' selected '+(ids.length===1?'route':'routes')+' with the demo account?':'Remove all approved routes from Demo?'))return;
+  publishingDemo=true;
+  const status=$('demoApprovalStatus');
+  $('publishDemo').disabled=true;$('closeDemoApproval').disabled=true;
+  status.textContent='Updating demo routes…';
+  try{
+    const {data,error}=await authClient.rpc('sync_demo_routes',{p_route_ids:ids});
+    if(error)throw error;
+    const count=data?.route_count??ids.length;
+    status.textContent=count+' '+(count===1?'route':'routes')+' approved for Demo. Demo users will see the update when they sign in again.';
+  }catch(error){status.textContent='Could not update demo routes. '+(error.message||String(error));}
+  finally{publishingDemo=false;$('publishDemo').disabled=false;$('closeDemoApproval').disabled=false;}
+};
 function closeWorkspace(){
   $('workspace').hidden=true;$('loginGate').hidden=false;
   resetView();
@@ -1281,6 +1361,20 @@ function closeWorkspace(){
 }
 async function openAccount(user){
   if(!user?.id)throw Error('Sign in to open Route Builder.');
+  if(isDemo){
+    if(!await isDemoAccount(user.email))throw Error('Use the separate demo account for Demo.');
+    const {data,error}=await authClient.from('route_libraries').select('data').eq('user_id',user.id).maybeSingle();
+    if(error)throw error;
+    routes=Array.isArray(data?.data)?data.data.map(normalize):[];
+    accountId=user.id;
+    activeLine=lineForMode(routes[0]?.mode);
+    $('workspace').hidden=false;$('loginGate').hidden=true;
+    map?.invalidateSize();
+    select(routes[0]?.id||null);
+    if(!routes.length)msg('No routes have been approved for Demo yet.');
+    return;
+  }
+  if(await isDemoAccount(user.email))throw Error('Use Demo sign-in for the demo account.');
   accountId=user.id;
   const [savedOrder,preferred,savedLine,savedLineRoutes,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),read('businessLine'),read('routesByLine'),readRaw('order'),readRaw('previousRoutesOwner')]);
   const loaded=await Promise.all((savedOrder||[]).map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
@@ -1334,7 +1428,9 @@ $('loginForm').onsubmit=async event=>{
   if(!authClient)return;
   const button=$('loginSubmit');button.disabled=true;loginMessage('Signing in…');
   try{
-    const {data,error}=await authClient.auth.signInWithPassword({email:$('accountEmail').value.trim(),password:$('accountPassword').value});
+    const email=$('accountEmail').value.trim();
+    if(await isDemoAccount(email)!==isDemo)throw Error(isDemo?'Use the separate demo account for Demo.':'Use Demo sign-in for the demo account.');
+    const {data,error}=await authClient.auth.signInWithPassword({email,password:$('accountPassword').value});
     if(error)throw error;
     $('accountPassword').value='';
     await openAccount(data.user);
@@ -1356,7 +1452,7 @@ $('signOut').onclick=async()=>{
 (async()=>{
   try{
     if(!window.supabase?.createClient)throw Error('Sign-in could not load. Reload when connected.');
-    authClient=window.supabase.createClient(authUrl,publicKey,{auth:{storageKey:'route-builder-rebuild-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    authClient=window.supabase.createClient(authUrl,publicKey,{auth:{storageKey:isDemo?'route-builder-demo-auth':'route-builder-rebuild-auth',persistSession:!isDemo,autoRefreshToken:!isDemo,detectSessionInUrl:false}});
     authClient.auth.onAuthStateChange((event,session)=>{
       if(accountId&&(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&session?.user?.id!==accountId))){
         closeWorkspace();accountId=null;location.reload();
