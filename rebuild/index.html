@@ -27,7 +27,6 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
   #printSheet tr{break-inside:avoid}
   #printSheet th,#printSheet td{text-align:left;border-bottom:1px solid #aaa;padding:4pt 6pt}
   #printSheet th:first-child,#printSheet td:first-child{width:4em;text-align:right}
-  #printSheet th:last-child{width:31%}
 }
 </style>
 </head>
@@ -71,7 +70,7 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 </div>
 <section id="printSheet" aria-label="Printable stop list">
 <h1 id="printRouteName"></h1><p id="printRouteCount"></p>
-<table><thead><tr><th scope="col">Stop</th><th scope="col">Address</th><th scope="col">Review</th></tr></thead><tbody id="printRouteRows"></tbody></table>
+<table><thead><tr><th scope="col">Stop</th><th scope="col">Address</th></tr></thead><tbody id="printRouteRows"></tbody></table>
 </section>
 <dialog id="importDialog"><h2>Import routes</h2><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
 <label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
@@ -576,8 +575,7 @@ $('printStops').onclick=()=>{
   $('printRouteCount').textContent=included.length.toLocaleString()+' stops in current route order. Stop numbers match the map.';
   $('printRouteRows').replaceChildren(...included.map(({stop,i})=>{
     const row=document.createElement('tr');
-    const review=stop.serviceState==='candidate'?'Confirm customer':reviewFlag(stop)?'Check pickup pass or pin':'';
-    for(const value of [i+1,stop.address||'Unnamed stop',review]){
+    for(const value of [i+1,stop.address||'Unnamed stop']){
       const cell=document.createElement('td');
       cell.textContent=value;
       row.append(cell);
