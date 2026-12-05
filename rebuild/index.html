@@ -34,8 +34,8 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 .login-card h1{margin:0 0 6px;font-size:23px}
 .login-card input{display:block;width:100%;margin:5px 0 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#102523;color:inherit}
 .login-card .actions{justify-content:space-between;margin-top:12px}
-#demoApproval{width:min(520px,93vw);max-height:90dvh;overflow:auto}
-#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
+#routeManager,#demoApproval{width:min(520px,93vw);max-height:90dvh;overflow:auto}
+#routeManagerChoices,#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
 .demo-route-choice{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
 .demo-route-choice small{display:block}
 </style>
@@ -58,7 +58,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
 <section><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
-<button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
+<button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageRoutes">Manage routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
@@ -95,6 +95,15 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </details>
 </section>
 </div>
+<dialog id="routeManager">
+<h2>Manage routes</h2>
+<p class="muted">Delete selected routes and their Driver progress from this device.</p>
+<label for="routeManagerSearch">Find route copies</label><input id="routeManagerSearch" type="search" placeholder="Route name" autocomplete="off">
+<label for="routeManagerLine">Line of business</label><select id="routeManagerLine"><option value="">All lines</option><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select>
+<div id="routeManagerChoices"></div>
+<output id="routeManagerStatus" class="status" role="status"></output>
+<div class="actions"><button id="selectRouteMatches">Select matches</button><button id="clearRouteChoices">Clear selection</button><button id="deleteRoutes" class="danger">Delete selected routes</button><form method="dialog"><button id="closeRouteManager">Close</button></form></div>
+</dialog>
 <dialog id="demoApproval">
 <h2>Manage Demo Routes</h2>
 <p class="muted">Selected routes share their saved track and customer addresses with anyone who has the demo login. This list uses the routes saved in the Master cloud library.</p>
@@ -508,6 +517,7 @@ function refresh(){
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
+  $('manageRoutes').disabled=!routes.length;
   $('undoStopEdit').disabled=!r||!stopUndos.has(r.id)||routeWrites.has(r.id);
   $('dropPin').hidden=mode!=='master';
   $('dropPin').disabled=!r||!map||addingMapStop;
@@ -851,12 +861,96 @@ $('moveBusinessLine').onclick=safe(async()=>{
   await saveRoute({...r,mode:target},{open:true,message:r.name+' moved to '+businessLines[target]+'.'});
 });
 $('rename').onclick=safe(async()=>{const r=route(),name=prompt('Route name',r.name)?.trim();if(name)await saveRoute({...r,name})});
+async function removeRoutes(ids){
+  if(!ids.size)return;
+  if([...ids].some(id=>routeWrites.has(id)))throw Error('A selected route is still saving. Try again.');
+  const owner=accountId;
+  for(const id of ids)routeWrites.add(id);
+  try{
+    if(!isDemo){
+      if(!owner)throw Error('Sign in to remove routes.');
+      const db=await storage;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('records','readwrite'),store=tx.objectStore('records');
+        const orderKey=accountKey(owner,'order'),request=store.get(orderKey);
+        request.onsuccess=()=>{
+          store.put((request.result||[]).filter(id=>!ids.has(id)),orderKey);
+          for(const id of ids)for(const key of ['route:','run:','stopUndo:'])store.delete(accountKey(owner,key+id));
+        };
+        tx.oncomplete=resolve;
+        tx.onabort=()=>reject(tx.error||Error('Deletion canceled.'));
+        tx.onerror=()=>reject(tx.error);
+      });
+    }
+    if(accountId!==owner)return;
+    routes=routes.filter(r=>!ids.has(r.id));
+    for(const id of ids){delete runs[id];stopUndos.delete(id);}
+    for(const line of Object.keys(routeByLine))if(ids.has(routeByLine[line]))delete routeByLine[line];
+    if(ids.has(active))select(routeForLine(activeLine)?.id||null);else refresh();
+  }finally{for(const id of ids)routeWrites.delete(id);}
+}
 $('remove').onclick=safe(async()=>{
-  const r=route();if(routeWrites.has(r.id)||!confirm('Delete '+r.name+' from this device?'))return;
-  const remaining=routes.filter(x=>x!==r);
-  await write([['order',remaining.map(x=>x.id)]],['route:'+r.id,'run:'+r.id,'stopUndo:'+r.id]);
-  routes=remaining;delete runs[r.id];stopUndos.delete(r.id);select(routeForLine(activeLine)?.id||null);msg('Route deleted from this device.');
+  const r=route();
+  if(!r||!confirm('Delete '+r.name+' and its Driver progress from this device?'))return;
+  await removeRoutes(new Set([r.id]));
+  msg('Route deleted from this device.');
 });
+const routeManagerSelection=new Set();
+let deletingRoutes=false;
+function matchingRoutes(){
+  const name=$('routeManagerSearch').value.trim().toLowerCase(),line=$('routeManagerLine').value;
+  return routes.filter(r=>(!line||lineForMode(r.mode)===line)&&r.name.toLowerCase().includes(name));
+}
+function updateRouteManager(){
+  const matches=matchingRoutes(),count=routeManagerSelection.size;
+  $('routeManagerStatus').textContent=matches.length+' shown · '+count+' selected';
+  $('selectRouteMatches').disabled=deletingRoutes||!matches.length||!$('routeManagerSearch').value.trim();
+  $('clearRouteChoices').disabled=deletingRoutes||!count;
+  $('deleteRoutes').disabled=deletingRoutes||!count;
+  $('deleteRoutes').textContent=count?'Delete '+count+' selected '+(count===1?'route':'routes'):'Delete selected routes';
+}
+function showRouteManager(){
+  $('routeManagerChoices').replaceChildren(...matchingRoutes().map(r=>{
+    const label=document.createElement('label');label.className='demo-route-choice';
+    const check=document.createElement('input');check.type='checkbox';check.checked=routeManagerSelection.has(r.id);
+    check.onchange=()=>{
+      if(check.checked)routeManagerSelection.add(r.id);else routeManagerSelection.delete(r.id);
+      updateRouteManager();
+    };
+    const detail=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');
+    name.textContent=r.name;
+    meta.textContent=businessLines[lineForMode(r.mode)]+' · '+r.stops.length.toLocaleString()+' stops · '+r.points.length.toLocaleString()+' track points'+(r.id===active?' · Open route':'');
+    detail.append(name,meta);label.append(check,detail);
+    return label;
+  }));
+  updateRouteManager();
+}
+$('manageRoutes').onclick=()=>{
+  routeManagerSelection.clear();$('routeManagerSearch').value='';$('routeManagerLine').value=activeLine;
+  showRouteManager();$('routeManager').showModal();
+};
+$('routeManagerSearch').oninput=showRouteManager;
+$('routeManagerLine').onchange=showRouteManager;
+$('selectRouteMatches').onclick=()=>{
+  if(deletingRoutes||!$('routeManagerSearch').value.trim())return;
+  for(const r of matchingRoutes())routeManagerSelection.add(r.id);
+  showRouteManager();
+};
+$('clearRouteChoices').onclick=()=>{routeManagerSelection.clear();showRouteManager();};
+$('deleteRoutes').onclick=async()=>{
+  const selectedRoutes=routes.filter(r=>routeManagerSelection.has(r.id));
+  if(deletingRoutes||!selectedRoutes.length)return;
+  const count=selectedRoutes.length,description=count===1?selectedRoutes[0].name:count+' selected routes';
+  if(!confirm('Delete '+description+' and saved Driver progress from this device?'))return;
+  deletingRoutes=true;updateRouteManager();$('closeRouteManager').disabled=true;
+  try{
+    await removeRoutes(new Set(selectedRoutes.map(r=>r.id)));
+    routeManagerSelection.clear();
+    $('routeManager').close();
+    msg(count+' '+(count===1?'route':'routes')+' deleted from this device.');
+  }catch(error){$('routeManagerStatus').textContent=error.message||String(error);}
+  finally{deletingRoutes=false;$('closeRouteManager').disabled=false;$('deleteRoutes').disabled=!routeManagerSelection.size;}
+};
 $('replaceTrack').onclick=()=>$('fileTrack').click();
 $('draw').onclick=()=>{if(!map){msg('Drawing needs the map to load.');return;}updateDropPin(false);drawn=[];drawing.setLatLngs(drawn);$('drawPanel').hidden=false;};
 $('drawUndo').onclick=()=>{drawn?.pop();drawing?.setLatLngs(drawn||[])};
@@ -1328,7 +1422,7 @@ if(isDemo){
   $('legacyLogin').hidden=true;
   $('workspaceTitle').textContent='Route Builder Demo';
   $('demoNotice').hidden=false;
-  for(const id of ['manageDemoRoutes','importCloudRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
+  for(const id of ['manageRoutes','manageDemoRoutes','importCloudRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
 }
 let publishedChoices=[];
 let publishingDemo=false;
