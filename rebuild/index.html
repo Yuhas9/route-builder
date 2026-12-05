@@ -5,34 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="../route-icon.png">
-<meta name="theme-color" content="#102523">
+<meta name="theme-color" content="#102b3d">
 <title>Route Builder</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#102523;color:#ecf4ef;--muted:#a9c0b8;--line:#39524d;--accent:#a9e4af}
-*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number],input[type=search]{background:#233b36;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button.danger{color:#ffd7cd;border-color:#a76c60;background:#4a2a28}button[aria-pressed=true],.primary{background:var(--accent);color:#112a20;border-color:transparent;font-weight:650}
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#102b3d;color:#edf6ff;--muted:#a9c3d8;--line:#395b73;--accent:#92caff}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input[type=number],input[type=search]{background:#1d4059;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button.danger{color:#ffd7cd;border-color:#a76c60;background:#4a2a28}button[aria-pressed=true],.primary{background:var(--accent);color:#112b40;border-color:transparent;font-weight:650}
 .shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}header strong{font-size:19px}.demo-login{color:var(--accent)}nav,.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-selected{background:#c5b0ff;color:#19112c;outline:2px solid #4e3099}.pin-excluded{opacity:.58}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.house-number{display:grid;place-items:center;min-width:24px;padding:1px 3px;background:#f4fff9;border:1px solid #60766d;border-radius:3px;color:#152d28;font:700 10px system-ui;white-space:nowrap;cursor:pointer}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
+main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#15354b}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#365469}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#c7e4ff;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-selected{background:#c5b0ff;color:#19112c;outline:2px solid #4e3099}.pin-excluded{opacity:.58}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.house-number{display:grid;place-items:center;min-width:24px;padding:1px 3px;background:#f4fff9;border:1px solid #60766d;border-radius:3px;color:#152d28;font:700 10px system-ui;white-space:nowrap;cursor:pointer}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#15354b;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
 @media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(210px,54%) minmax(0,1fr)}.map-wrap{grid-row:1}aside{grid-row:2;padding:11px}header{padding:8px 10px}nav button{min-height:38px;padding:6px 10px}}
 
 body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
-#driver{padding:8px 12px max(8px,env(safe-area-inset-bottom));margin:0;background:#172d29;border-top:1px solid var(--line)}
+#driver{padding:8px 12px max(8px,env(safe-area-inset-bottom));margin:0;background:#15354b;border-top:1px solid var(--line)}
 #driver h2{font-size:14px;margin:0 0 5px}
 .driver-controls{display:grid;grid-template-columns:1fr 2fr 2fr 1fr;gap:5px}
 .driver-controls button{padding:7px 4px;font-weight:650;min-height:46px}
-#complete{background:#a9e4af;color:#10241a}#notOut{background:#943a3a;color:#fff}
+#complete{background:#92caff;color:#10241a}#notOut{background:#943a3a;color:#fff}
 #driver details{margin:2px 0 0}#driver details summary{padding:4px 0}#driver details #gpsStatus{margin:3px 0 0}
 #runCounts{margin:5px 0;font-size:12px}
 #driverFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:7px 0}
 #driverFilters button{padding:5px 2px;font-size:12px;min-height:36px}
 .stop .driver-status{float:right;margin-left:6px;color:var(--muted);font-size:12px}
-.stop[aria-current=true]{background:#38584f}
+.stop[aria-current=true]{background:#315e81}
 .pin-complete{background:#70d49c}.pin-exception{background:#f59c83}
 @media(max-width:720px){body.driver-mode main{grid-template-columns:1fr;grid-template-rows:minmax(120px,49%) minmax(0,1fr)}.driver-controls button{font-size:13px}}
 .login-gate{height:100dvh;display:grid;grid-template:1fr / minmax(0,1fr);place-items:center;padding:20px;overflow:auto}
-.login-card{width:min(100%,390px);padding:22px;border:1px solid var(--line);border-radius:12px;background:#172d29}
+.login-card{width:min(100%,390px);padding:22px;border:1px solid var(--line);border-radius:12px;background:#15354b}
 .login-card h1{margin:0 0 6px;font-size:23px}
-.login-card input{display:block;width:100%;margin:5px 0 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#102523;color:inherit}
+.login-card input{display:block;width:100%;margin:5px 0 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#102b3d;color:inherit}
 .login-card .actions{justify-content:space-between;margin-top:12px}
 #routeManager,#demoApproval{width:min(520px,93vw);max-height:90dvh;overflow:auto}
 #routeManagerChoices,#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
@@ -350,7 +350,7 @@ async function readRaw(key){
     request.onerror=()=>reject(request.error);
   });
 }
-async function writeRaw(entries,deletions=[],claim=false){
+async function writeRaw(entries,deletions=[],claim=false,emptyOrderKey=null){
   const db=await storage;
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('records','readwrite');
@@ -361,7 +361,15 @@ async function writeRaw(entries,deletions=[],claim=false){
     };
     if(claim){
       const owner=store.get('previousRoutesOwner');
-      owner.onsuccess=()=>{if(owner.result){reject(Error('These device routes were already transferred.'));tx.abort();}else apply();};
+      owner.onsuccess=()=>{
+        if(owner.result){reject(Error('These device routes were already transferred.'));tx.abort();return;}
+        if(!emptyOrderKey){apply();return;}
+        const order=store.get(emptyOrderKey);
+        order.onsuccess=()=>{
+          if(order.result===undefined)apply();
+          else{reject(Error('The signed-in route library changed.'));tx.abort();}
+        };
+      };
     }else apply();
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error||Error('Save canceled'));
@@ -407,7 +415,7 @@ if(typeof L!=='undefined'){
   map=L.map('map',{preferCanvas:true}).setView([36.3665,-94.3076],14);
   street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
   satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery &copy; Esri'});
-  line=L.polyline([],{color:'#40c5b0',weight:4}).addTo(map);
+  line=L.polyline([],{color:'#3484e8',weight:4}).addTo(map);
   drawing=L.polyline([],{color:'#f7ce6c',weight:5}).addTo(map);
   passLine=L.polyline([],{color:'#ec805e',weight:7}).addTo(map);
   pins=L.layerGroup().addTo(map);
@@ -1449,7 +1457,7 @@ function syncDriverLayout(){
   const home=$(mobile?'driverToolHome':'driverToolDock');
   if($('driverTools').parentElement!==home)home.append($('driverTools'));
   if(!mobile)setDriverOptions(false);
-  line?.setStyle({color:mobile?'#256dd9':'#40c5b0',weight:mobile?6:4});
+  line?.setStyle({color:mobile?'#256dd9':'#3484e8',weight:mobile?6:4});
 }
 function syncDriverMapButtons(){
   for(const [id,original] of [['driverSatellite','sat'],['driverHouses','houseNumbers']]){
@@ -1778,7 +1786,13 @@ async function openAccount(user){
   }
   if(await isDemoAccount(user.email))throw Error('Use Demo sign-in for the demo account.');
   accountId=user.id;
-  const [savedOrder,preferred,savedLine,savedLineRoutes,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),read('businessLine'),read('routesByLine'),readRaw('order'),readRaw('previousRoutesOwner')]);
+  let [savedOrder,preferred,savedLine,savedLineRoutes,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),read('businessLine'),read('routesByLine'),readRaw('order'),readRaw('previousRoutesOwner')]);
+  let restored=0,restoreError='';
+  if(savedOrder===undefined&&previousOrder?.length&&!previousOwner){
+    try{restored=await transferDeviceRoutes(user.id,[],true);}
+    catch(error){restoreError=error.message||String(error);}
+    [savedOrder,preferred,savedLine,previousOwner]=await Promise.all([read('order'),read('activeRoute'),read('businessLine'),readRaw('previousRoutesOwner')]);
+  }
   const loaded=await Promise.all((savedOrder||[]).map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
   routes=loaded.map(([r])=>r).filter(Boolean);
   runs={};stopUndos.clear();
@@ -1794,34 +1808,40 @@ async function openAccount(user){
   activeLine=Object.hasOwn(businessLines,savedLine)?savedLine:lineForMode((previous||routes[0])?.mode);
   routeByLine=savedLineRoutes||{};
   select(routeForLine(activeLine,previous?.id||routeByLine[activeLine])?.id||null);
-  if(routes.length)msg('Routes loaded from this device.');
+  if(restored)msg(restored+' saved routes loaded from this device, including Driver progress.');
+  else if(routes.length)msg('Routes loaded from this device.');
+  else if(restoreError)msg('Could not load previous device routes automatically. '+restoreError);
   else if(savedOrder===undefined&&$('migrateRoutes').hidden)void importOldMasterRoutes();
+}
+async function transferDeviceRoutes(id,existingRoutes,onlyUninitialized=false){
+  const oldOrder=await readRaw('order')||[];
+  const [preferred,previous]=await Promise.all([
+    readRaw('activeRoute'),
+    Promise.all(oldOrder.map(key=>Promise.all([readRaw('route:'+key),readRaw('run:'+key),readRaw('stopUndo:'+key)])))
+  ]);
+  const entries=[],ids=new Set(existingRoutes.map(r=>r.id));
+  let carryActive=null,carryLine=null,count=0;
+  for(const [r,run,undo] of previous){
+    if(!r)continue;
+    const duplicate=ids.has(r.id),routeId=duplicate?uid():r.id;
+    ids.add(routeId);count++;
+    if(r.id===preferred){carryActive=routeId;carryLine=lineForMode(r.mode);}
+    entries.push([accountKey(id,'route:'+routeId),duplicate?{...r,id:routeId,name:r.name+' • Previous device save'}:r]);
+    if(run)entries.push([accountKey(id,'run:'+routeId),run]);
+    if(undo)entries.push([accountKey(id,'stopUndo:'+routeId),undo]);
+  }
+  if(!count)throw Error('No previous routes were found on this device.');
+  entries.push([accountKey(id,'order'),[...ids]],['previousRoutesOwner',id]);
+  if(carryActive)entries.push([accountKey(id,'activeRoute'),carryActive],[accountKey(id,'businessLine'),carryLine]);
+  await writeRaw(entries,['order','activeRoute',...oldOrder.flatMap(key=>['route:'+key,'run:'+key,'stopUndo:'+key])],true,onlyUninitialized?accountKey(id,'order'):null);
+  return count;
 }
 $('migrateRoutes').onclick=safe(async()=>{
   const id=accountId;
   if(!id||!confirm('Bring the routes saved before sign-in was added into this account on this device?'))return;
   const button=$('migrateRoutes');button.disabled=true;$('workspace').inert=true;
   try{
-    const oldOrder=await readRaw('order')||[];
-    const [preferred,previous]=await Promise.all([
-      readRaw('activeRoute'),
-      Promise.all(oldOrder.map(key=>Promise.all([readRaw('route:'+key),readRaw('run:'+key),readRaw('stopUndo:'+key)])))
-    ]);
-    const entries=[],ids=new Set(routes.map(r=>r.id));
-    let carryActive=null,carryLine=null,count=0;
-    for(const [r,run,undo] of previous){
-      if(!r)continue;
-      const duplicate=ids.has(r.id),routeId=duplicate?uid():r.id;
-      ids.add(routeId);count++;
-      if(r.id===preferred){carryActive=routeId;carryLine=lineForMode(r.mode);}
-      entries.push([accountKey(id,'route:'+routeId),duplicate?{...r,id:routeId,name:r.name+' • Previous device save'}:r]);
-      if(run)entries.push([accountKey(id,'run:'+routeId),run]);
-      if(undo)entries.push([accountKey(id,'stopUndo:'+routeId),undo]);
-    }
-    if(!count)throw Error('No previous routes were found on this device.');
-    entries.push([accountKey(id,'order'),[...ids]],['previousRoutesOwner',id]);
-    if(carryActive)entries.push([accountKey(id,'activeRoute'),carryActive],[accountKey(id,'businessLine'),carryLine]);
-    await writeRaw(entries,['order','activeRoute',...oldOrder.flatMap(key=>['route:'+key,'run:'+key,'stopUndo:'+key])],true);
+    const count=await transferDeviceRoutes(id,routes);
     await openAccount({id});
     msg(count+' routes brought over, including saved Driver progress.');
   }finally{button.disabled=false;$('workspace').inert=false;}
