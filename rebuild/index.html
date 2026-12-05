@@ -51,11 +51,12 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <header><strong>Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
 <aside>
-<section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
+<section><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <button id="migrateRoutes" hidden>Bring over routes saved on this device</button>
-<div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
+<div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
+<label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
 <div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
 <details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
@@ -89,7 +90,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </details>
 </section>
 </div>
-<dialog id="importDialog"><h2>Import routes</h2><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
+<dialog id="importDialog"><h2>Import routes</h2><p id="importLine" class="muted"></p><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
 <label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
 <output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
 <input id="fileTrack" type="file" hidden>
@@ -301,6 +302,16 @@ function write(entries,deletions=[]){
 const safe=(work)=>async(...args)=>{
   try{await work(...args)}catch(error){msg(error.message||String(error))}
 };
+const businessLines={residential:'Residential',commercial:'Commercial',rolloff:'Roll-Off'};
+function lineForMode(value){
+  const mode=String(value||'').toLowerCase().replace(/[^a-z]/g,'');
+  if(mode.startsWith('rolloff'))return 'rolloff';
+  if(mode==='commercial'||mode.startsWith('frontload'))return 'commercial';
+  return 'residential';
+}
+const matchingMode=r=>lineForMode(r.mode)==='residential'?'residential':'commercial';
+const defaultPickup=mode=>lineForMode(mode)==='residential'?'right':'either';
+let activeLine='residential',routeByLine={};
 let routes=[],runs={},active=null,mode='master',driverFilter='all',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
 let bulk=false,bulkSaving=false;
 const stopUndos=new Map(),routeWrites=new Set();
@@ -460,16 +471,22 @@ function refresh(){
   const r=route();
   const selectedStop=r?.stops.find(s=>s.id===selected);
   $('reviewStop').hidden=!selectedStop||!reviewFlag(selectedStop);
+  const available=routes.filter(item=>lineForMode(item.mode)===activeLine);
   const names=new Map();
-  for(const item of routes)names.set(item.name.toLowerCase(),(names.get(item.name.toLowerCase())||0)+1);
+  for(const item of available)names.set(item.name.toLowerCase(),(names.get(item.name.toLowerCase())||0)+1);
   const labels=new Map();
-  $('route').replaceChildren(...routes.map(item=>{
+  $('businessLine').value=activeLine;
+  $('route').disabled=!available.length;
+  $('routeBusinessLine').disabled=!r;
+  $('routeBusinessLine').value=r?lineForMode(r.mode):activeLine;
+  $('moveBusinessLine').disabled=true;
+  $('route').replaceChildren(...available.map(item=>{
     const label=names.get(item.name.toLowerCase())>1?item.name+' · '+item.points.length.toLocaleString()+' points · '+item.stops.length.toLocaleString()+' stops':item.name;
     const occurrence=(labels.get(label)||0)+1;labels.set(label,occurrence);
     return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
   }));
   $('route').value=active||'';
-  $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'Import a backup, GPX, or CSV to begin.';
+  $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes yet. Create or import one in Master.';
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
@@ -543,8 +560,10 @@ function resetView(){
 }
 function select(id,refit=true){
   resetView();active=id;driverFilter='all';$('stopSearch').value='';
-  write([['activeRoute',id]]).catch(()=>{});
   const r=route(),points=r?.points||[];
+  if(r)activeLine=lineForMode(r.mode);
+  routeByLine[activeLine]=id;
+  write([['activeRoute',id],['businessLine',activeLine],['routesByLine',{...routeByLine}]]).catch(()=>{});
   pathDistance=points.reduce((a,p,i)=>{a.push(i?a[i-1]+dist(points[i-1],p):0);return a},[]);
   if(map){line.setLatLngs(points);drawing.setLatLngs([]);if(refit)fit();}
   refresh();
@@ -601,7 +620,7 @@ $('undoStopEdit').onclick=safe(async()=>{
 function normalize(r){
   if(!r||!Array.isArray(r.points)||!r.points.every(valid)||!Array.isArray(r.stops)||r.stops.some(s=>!s||typeof s!=='object'))throw Error('A route in this file has invalid points or stops.');
   const seen=new Set();
-  return {...r,id:typeof r.id==='string'&&r.id?r.id:uid(),name:String(r.name||'Imported route'),stops:r.stops.map(s=>{
+  return {...r,id:typeof r.id==='string'&&r.id?r.id:uid(),name:String(r.name||'Imported route'),mode:lineForMode(r.mode),stops:r.stops.map(s=>{
     const id=typeof s.id==='string'&&s.id&&!seen.has(s.id)?s.id:uid();seen.add(id);return {...s,id};
   })};
 }
@@ -611,7 +630,7 @@ function exportFile(name,data,type){
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 const cleanName=file=>file.name.replace(/\.[^.]+$/,'');
-function xmlTrack(text){
+function xmlTrack(text,mode=activeLine){
   const xml=new DOMParser().parseFromString(text,'application/xml');
   if(xml.querySelector('parsererror')||xml.documentElement.localName!=='gpx')throw Error('Choose a valid GPX file.');
   const coords=node=>[Number(node.getAttribute('lat')??NaN),Number(node.getAttribute('lon')??NaN)];
@@ -619,7 +638,7 @@ function xmlTrack(text){
   const points=(tags('trkpt').length?tags('trkpt'):tags('rtept')).map(coords).filter(valid);
   const stops=tags('wpt').map(node=>{
     const [lat,lon]=coords(node);
-    return {id:uid(),lat,lon,address:node.getElementsByTagNameNS('*','name')[0]?.textContent||'',pickupMode:'right',status:'Pending',serviceState:'confirmed'};
+    return {id:uid(),lat,lon,address:node.getElementsByTagNameNS('*','name')[0]?.textContent||'',pickupMode:defaultPickup(mode),status:'Pending',serviceState:'confirmed'};
   }).filter(s=>valid(pin(s)));
   if(!points.length&&!stops.length)throw Error('The GPX contains no track points or waypoints.');
   return {points,stops};
@@ -657,12 +676,12 @@ fileInput('fileBackup',async(file,text)=>{
   for(const raw of parsed){const r=normalize(raw);if(!known.has(r.id)){known.add(r.id);fresh.push(r);}}
   if(!fresh.length){msg('All imported routes already exist on this device.');return;}
   await write([...fresh.map(r=>['route:'+r.id,r]),['order',[...routes,...fresh].map(r=>r.id)]]);
-  routes.push(...fresh);select(fresh.at(-1).id);
+  routes.push(...fresh);select((fresh.findLast(r=>lineForMode(r.mode)===activeLine)||fresh.at(-1)).id);
   msg(fresh.length+' routes imported and saved on this device.');
 });
 fileInput('fileGpx',async(file,text)=>{
   const gp=xmlTrack(text);
-  await saveRoute({...gp,id:uid(),name:cleanName(file),mode:'residential',rbRecordedPoints:gp.points},{open:true});
+  await saveRoute({...gp,id:uid(),name:cleanName(file),mode:activeLine,rbRecordedPoints:gp.points},{open:true});
 });
 fileInput('fileTrack',async(file,text)=>{
   const r=route(),{points}=xmlTrack(text);
@@ -676,16 +695,24 @@ fileInput('fileCsv',async(file,text)=>{
   const address=headers.findIndex(s=>['address','street address','customer address'].includes(s));
   if(address<0)throw Error('The CSV needs an Address column.');
   const lat=headers.findIndex(s=>['lat','latitude'].includes(s)),lon=headers.findIndex(s=>['lon','lng','longitude'].includes(s));
+  const r=route(),pickupMode=defaultPickup(r?.mode||activeLine);
   const stops=rows.filter(r=>r[address]?.trim()).map(r=>{
     const p=[r[lat]?.trim()?Number(r[lat]):null,r[lon]?.trim()?Number(r[lon]):null];
-    return {id:uid(),address:r[address].trim(),lat:valid(p)?p[0]:null,lon:valid(p)?p[1]:null,serviceState:'confirmed',pickupMode:'right',status:'Pending'};
+    return {id:uid(),address:r[address].trim(),lat:valid(p)?p[0]:null,lon:valid(p)?p[1]:null,serviceState:'confirmed',pickupMode,status:'Pending'};
   });
   if(!stops.length)throw Error('The CSV contains no addresses.');
-  const r=route();
   if(r&&!confirm('Add '+stops.length+' stops to '+r.name+'?'))return;
-  await saveRoute(r?{...r,stops:[...r.stops,...stops]}:{id:uid(),name:cleanName(file),mode:'residential',points:[],stops},{open:true});
+  await saveRoute(r?{...r,stops:[...r.stops,...stops]}:{id:uid(),name:cleanName(file),mode:activeLine,points:[],stops},{open:true});
 });
-$('import').onclick=()=>{$('importError').textContent='';$('importDialog').showModal();};
+$('import').onclick=()=>{
+  $('importError').textContent='';
+  $('importLine').textContent='New GPX and CSV routes go into '+businessLines[activeLine]+'.';
+  $('importDialog').showModal();
+};
+$('newRoute').onclick=safe(async()=>{
+  const name=prompt('Name for the new '+businessLines[activeLine]+' route')?.trim();
+  if(name)await saveRoute({id:uid(),name,mode:activeLine,points:[],stops:[]},{open:true});
+});
 $('backup').onclick=()=>exportFile('route-builder-library.json',JSON.stringify(routes),'application/json');
 $('exportGPX').onclick=()=>{
   const r=route();
@@ -769,13 +796,27 @@ $('exportCSV').onclick=()=>{
   const data=[['Order','Address','Latitude','Longitude','Status','Pickup Side','Permanent','Needs Review'],...r.stops.map((s,i)=>[i+1,s.address,s.lat,s.lon,s.status||'Pending',s.bothSidesSinglePass?'both':s.pickupMode||'right',!!s.permanent,!!reviewFlag(s)])];
   exportFile(r.name.replace(/[^a-z0-9 -]/gi,'-')+'-stops.csv',data.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv');
 };
+function routeForLine(line,preferred){
+  return routes.find(r=>r.id===preferred&&lineForMode(r.mode)===line)||routes.find(r=>lineForMode(r.mode)===line);
+}
+$('businessLine').onchange=e=>{
+  activeLine=e.target.value;
+  msg('');
+  select(routeForLine(activeLine,routeByLine[activeLine])?.id||null);
+};
 $('route').onchange=e=>select(e.target.value);
+$('routeBusinessLine').onchange=e=>{$('moveBusinessLine').disabled=e.target.value===activeLine;};
+$('moveBusinessLine').onclick=safe(async()=>{
+  const r=route(),target=$('routeBusinessLine').value;
+  if(!r||!Object.hasOwn(businessLines,target)||target===lineForMode(r.mode))return;
+  await saveRoute({...r,mode:target},{open:true,message:r.name+' moved to '+businessLines[target]+'.'});
+});
 $('rename').onclick=safe(async()=>{const r=route(),name=prompt('Route name',r.name)?.trim();if(name)await saveRoute({...r,name})});
 $('remove').onclick=safe(async()=>{
   const r=route();if(routeWrites.has(r.id)||!confirm('Delete '+r.name+' from this device?'))return;
   const remaining=routes.filter(x=>x!==r);
   await write([['order',remaining.map(x=>x.id)]],['route:'+r.id,'run:'+r.id,'stopUndo:'+r.id]);
-  routes=remaining;delete runs[r.id];stopUndos.delete(r.id);select(routes[0]?.id||null);msg('Route deleted from this device.');
+  routes=remaining;delete runs[r.id];stopUndos.delete(r.id);select(routeForLine(activeLine)?.id||null);msg('Route deleted from this device.');
 });
 $('replaceTrack').onclick=()=>$('fileTrack').click();
 $('draw').onclick=()=>{if(!map){msg('Drawing needs the map to load.');return;}updateDropPin(false);drawn=[];drawing.setLatLngs(drawn);$('drawPanel').hidden=false;};
@@ -882,7 +923,7 @@ $('addStop').onclick=safe(async()=>{
   updateDropPin(false);
   const r=route(),address=prompt('Customer address')?.trim();
   if(!address)return;
-  const stop={id:uid(),address,lat:null,lon:null,serviceState:'confirmed',pickupMode:'right',status:'Pending',streetOrderReview:true};
+  const stop={id:uid(),address,lat:null,lon:null,serviceState:'confirmed',pickupMode:defaultPickup(r.mode),status:'Pending',streetOrderReview:true};
   await saveRoute({...r,stops:[...r.stops,stop]});
   choose(stop);
   if(map){placingPin=true;msg('Tap the map to place the new stop.');}
@@ -906,7 +947,7 @@ $('sequence').onclick=safe(async()=>{
   if(r.points.length<2||!r.stops.length)throw Error('Import a track and stops first.');
   msg('Matching customer stops to the recorded drive…');
   await new Promise(resolve=>setTimeout(resolve,20));
-  const matches=RB16Engine.match(r.points,r.stops,r.mode,r.firstPickupIndex||0).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
+  const matches=RB16Engine.match(r.points,r.stops,matchingMode(r),r.firstPickupIndex||0).sort((a,b)=>(a.seq??Infinity)-(b.seq??Infinity)||a.index-b.index);
   if(route()!==r)throw Error('Route changed while matching stops. Try again.');
   const stops=matches.map(h=>({...h.s,gpxSequence:h.seq,streetOrderReview:h.review,rbMatchReason:h.reason}));
   const count=stops.filter(s=>pickup(s)&&reviewFlag(s)).length;
@@ -923,7 +964,7 @@ function projection(p,a,b){
   return {t,meters:111195*Math.hypot(u-t*x,v-t*y),side:111195*(x*v-y*u)/(len||1)};
 }
 function pickupSide(r,s){
-  return r.mode==='commercial'||s.pickupMode==='either'||s.bothSidesSinglePass?0:s.pickupMode==='opposite'?1:-1;
+  return matchingMode(r)==='commercial'||s.pickupMode==='either'||s.bothSidesSinglePass?0:s.pickupMode==='opposite'?1:-1;
 }
 function recordedPass(r,s){
   if(!Number.isFinite(s.gpxSequence)||!valid(pin(s)))return null;
@@ -1154,7 +1195,7 @@ async function addMapStop(point,address=''){
   const normalizeAddress=value=>String(value||'').trim().toLowerCase().replace(/\s+/g,' ');
   const existing=address&&r.stops.find(s=>valid(pin(s))&&dist(pin(s),point)<35&&normalizeAddress(s.address)===normalizeAddress(address));
   if(existing){choose(existing);msg('That address already has a stop on this route.');return;}
-  const stop={id:uid(),lat:point[0],lon:point[1],address,serviceState:'confirmed',pickupMode:'right',status:'Pending',streetOrderReview:true};
+  const stop={id:uid(),lat:point[0],lon:point[1],address,serviceState:'confirmed',pickupMode:defaultPickup(r.mode),status:'Pending',streetOrderReview:true};
   addingMapStop=true;$('dropPin').disabled=true;
   try{
     await saveRoute({...r,stops:[...r.stops,stop]},{message:address?'Added '+address+'.':'Pin saved. Use Edit address to name it.'});
@@ -1241,7 +1282,7 @@ function closeWorkspace(){
 async function openAccount(user){
   if(!user?.id)throw Error('Sign in to open Route Builder.');
   accountId=user.id;
-  const [savedOrder,preferred,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),readRaw('order'),readRaw('previousRoutesOwner')]);
+  const [savedOrder,preferred,savedLine,savedLineRoutes,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),read('businessLine'),read('routesByLine'),readRaw('order'),readRaw('previousRoutesOwner')]);
   const loaded=await Promise.all((savedOrder||[]).map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
   routes=loaded.map(([r])=>r).filter(Boolean);
   runs={};stopUndos.clear();
@@ -1253,7 +1294,10 @@ async function openAccount(user){
   $('migrateRoutes').hidden=!!previousOwner||!previousOrder?.length;
   $('workspace').hidden=false;$('loginGate').hidden=true;
   map?.invalidateSize();
-  select(routes.find(r=>r.id===preferred)?.id||routes[0]?.id||null);
+  const previous=routes.find(r=>r.id===preferred);
+  activeLine=Object.hasOwn(businessLines,savedLine)?savedLine:lineForMode((previous||routes[0])?.mode);
+  routeByLine=savedLineRoutes||{};
+  select(routeForLine(activeLine,previous?.id||routeByLine[activeLine])?.id||null);
   if(routes.length)msg('Routes loaded from this device.');
 }
 $('migrateRoutes').onclick=safe(async()=>{
@@ -1267,19 +1311,19 @@ $('migrateRoutes').onclick=safe(async()=>{
       Promise.all(oldOrder.map(key=>Promise.all([readRaw('route:'+key),readRaw('run:'+key),readRaw('stopUndo:'+key)])))
     ]);
     const entries=[],ids=new Set(routes.map(r=>r.id));
-    let carryActive=null,count=0;
+    let carryActive=null,carryLine=null,count=0;
     for(const [r,run,undo] of previous){
       if(!r)continue;
       const duplicate=ids.has(r.id),routeId=duplicate?uid():r.id;
       ids.add(routeId);count++;
-      if(r.id===preferred)carryActive=routeId;
+      if(r.id===preferred){carryActive=routeId;carryLine=lineForMode(r.mode);}
       entries.push([accountKey(id,'route:'+routeId),duplicate?{...r,id:routeId,name:r.name+' • Previous device save'}:r]);
       if(run)entries.push([accountKey(id,'run:'+routeId),run]);
       if(undo)entries.push([accountKey(id,'stopUndo:'+routeId),undo]);
     }
     if(!count)throw Error('No previous routes were found on this device.');
     entries.push([accountKey(id,'order'),[...ids]],['previousRoutesOwner',id]);
-    if(carryActive)entries.push([accountKey(id,'activeRoute'),carryActive]);
+    if(carryActive)entries.push([accountKey(id,'activeRoute'),carryActive],[accountKey(id,'businessLine'),carryLine]);
     await writeRaw(entries,['order','activeRoute',...oldOrder.flatMap(key=>['route:'+key,'run:'+key,'stopUndo:'+key])],true);
     await openAccount({id});
     msg(count+' routes brought over, including saved Driver progress.');
