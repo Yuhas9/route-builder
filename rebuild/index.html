@@ -38,6 +38,42 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 #routeManagerChoices,#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
 .demo-route-choice{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
 .demo-route-choice small{display:block}
+/* Keep the map, list, and stop actions in separate rows on phones. */
+#driverRouteToggle{display:none}
+@media (max-width:720px), (max-width:950px) and (max-height:500px) and (pointer:coarse){
+  body.driver-mode .shell{overflow:hidden}
+  body.driver-mode header{flex-wrap:nowrap;gap:5px;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));padding-top:max(6px,env(safe-area-inset-top))}
+  body.driver-mode header strong{display:none}
+  body.driver-mode header nav{order:-1;flex-wrap:nowrap;gap:4px}
+  body.driver-mode header button{min-height:44px;padding:5px 9px;font-size:14px}
+  body.driver-mode main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,47fr) minmax(0,53fr)}
+  body.driver-mode aside{min-height:0;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));overscroll-behavior-y:contain}
+  body.driver-mode #driverRouteToggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:44px}
+  #driverRouteName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+  #driverRouteToggle::after{content:"▾"}
+  #driverRouteToggle[aria-expanded=true]::after{content:"▴"}
+  body.driver-mode #driverRouteToggle[aria-expanded=false] ~ #routeSettings > :not(#status),
+  body.driver-mode #driverRouteToggle[aria-expanded=false] ~ #stopBrowser .map-options{display:none}
+  body.driver-mode #routeSettings{margin:4px 0}
+  body.driver-mode #status:empty,body.driver-mode #stopBrowser > label[for=stopSearch]{display:none}
+  body.driver-mode #stopSearch{width:100%;font-size:16px}
+  body.driver-mode #driverFilters button{min-height:44px}
+  body.driver-mode .stop{min-height:44px}
+  body.driver-mode .map-tools{top:6px;right:6px;left:51px;justify-content:flex-end;gap:4px}
+  body.driver-mode .map-tools button{padding:5px 7px;font-size:12px;min-height:44px}
+  body.driver-mode #driver{padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+  body.driver-mode #driver details[open]{max-height:22dvh;overflow:auto;overscroll-behavior-y:contain}
+  body.driver-mode #driver details summary{min-height:36px;display:flex;align-items:center}
+  body.driver-mode #driver details summary::before{content:"▸";margin-right:5px}
+  body.driver-mode #driver details[open] summary::before{content:"▾"}
+  body.driver-mode .driver-controls{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.45fr) minmax(0,1fr)}
+  body.driver-mode .driver-controls button{font-size:13px}
+}
+@media (orientation:landscape) and (max-width:950px) and (max-height:500px) and (pointer:coarse){
+  body.driver-mode main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
+  body.driver-mode .map-wrap{grid-row:1;grid-column:1}
+  body.driver-mode aside{grid-row:1;grid-column:2}
+}
 </style>
 </head>
 <body>
@@ -56,7 +92,8 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <main>
 <aside>
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
-<section><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
+<button id="driverRouteToggle" type="button" aria-expanded="false" aria-controls="routeSettings driverMapOptions">Route <span id="driverRouteName"></span></button>
+<section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageRoutes">Manage routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
@@ -74,7 +111,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p><p id="demoPickups" class="muted"></p>
 </section>
-<section><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="highlightReview" type="checkbox"> Highlight stops needing review</label><output id="houseNumberStatus" class="muted" aria-live="polite" hidden></output><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" autocomplete="off"><div id="driverFilters" aria-label="Driver stop status" hidden><button data-driver-filter="all" aria-pressed="true">All</button><button data-driver-filter="pending" aria-pressed="false">Pending</button><button data-driver-filter="exceptions" aria-pressed="false">Exceptions</button><button data-driver-filter="complete" aria-pressed="false">Complete</button></div><div id="masterFilter"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select></div>
+<section id="stopBrowser"><div id="driverMapOptions" class="map-options"><label><input id="follow" type="checkbox"> Follow truck</label><label><input id="showPins" type="checkbox" checked> Customer pins</label><label><input id="highlightReview" type="checkbox"> Highlight stops needing review</label><output id="houseNumberStatus" class="muted" aria-live="polite" hidden></output></div><label for="stopSearch">Find stop</label><input type="search" id="stopSearch" placeholder="Stop number, address, or street" aria-label="Find stop" autocomplete="off"><div id="driverFilters" aria-label="Driver stop status" hidden><button data-driver-filter="all" aria-pressed="true">All</button><button data-driver-filter="pending" aria-pressed="false">Pending</button><button data-driver-filter="exceptions" aria-pressed="false">Exceptions</button><button data-driver-filter="complete" aria-pressed="false">Complete</button></div><div id="masterFilter"><label for="filter">Stop list</label><select id="filter"><option value="all">All stops</option><option value="review">Needs review</option><option value="pending">Pending pickups</option><option value="excluded">Excluded stops</option></select></div>
 <button id="bulkMode" aria-pressed="false">Select multiple pins</button>
 <div id="bulkPanel" hidden>
 <p class="muted">Tap pins on the map or stops in the list to select them. Excluded stops stay in the route backup and are skipped in Driver.</p>
@@ -89,7 +126,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <h2 id="next">Next stop</h2>
 <div class="driver-controls"><button id="driverPrev">‹ Previous</button><button id="complete" class="primary">✓ Complete</button><button id="notOut">× Not Out</button><button id="driverNext">Next ›</button></div>
 <p id="runCounts" class="muted"></p>
-<details><summary>Driver tools</summary>
+<details id="driverTools"><summary>Driver tools</summary>
 <div class="actions"><button id="blocked">Blocked</button><button id="skip">Skip</button><button id="undoDriver">Undo</button><button id="reportCsv">Download report CSV</button><button id="gps">Start GPS</button><label><input id="auto" type="checkbox"> Auto-check after stop</label><button id="resetDriver">Reset run</button></div>
 <p id="gpsStatus" class="status"></p><button id="startAt" hidden>Start at selected stop</button><button id="resetStart" hidden>Clear selected start</button>
 </details>
@@ -513,6 +550,8 @@ function refresh(){
     return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
   }));
   $('route').value=active||'';
+  $('driverRouteName').textContent=r?.name||'Choose a route';
+  if(!r)$('driverRouteToggle').setAttribute('aria-expanded','true');
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes here. '+(routes.length?routes.length+' routes in your other lines.':isDemo?'No routes have been approved for Demo yet.':'In Master, use Import old Master routes to bring over your cloud library.');
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
@@ -1239,6 +1278,9 @@ async function mark(value,expected=nextStop(),manual=false){
     await write([['run:'+id,updated]]);runs[id]=updated;
     if(active===id){
       if(selected===expected.id)selected=null;
+      const next=nextStop();
+      const row=next?matchingRows().findIndex(({stop})=>stop===next):-1;
+      if(row>=0)page=Math.floor(row/30);
       clearMotion();refresh();$('gpsStatus').textContent=value+' saved on this device.';
     }
   }finally{marking=false}
@@ -1352,10 +1394,22 @@ $('play').onclick=()=>{
 };
 $('seek').oninput=e=>demoPosition(Number(e.target.value)/1000*(pathDistance.at(-1)||0));
 $('restart').onclick=()=>{halt();demoPosition(0);};
+$('driverRouteToggle').onclick=()=>{
+  const toggle=$('driverRouteToggle');
+  toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+};
+if(window.ResizeObserver){
+  new ResizeObserver(()=>map?.invalidateSize({pan:false})).observe($('map'));
+}
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
   if(mode===button.dataset.mode)return;
   resetView();mode=button.dataset.mode;
   document.body.classList.toggle('driver-mode',mode==='driver');
+  if(mode==='driver'){
+    $('driverRouteToggle').setAttribute('aria-expanded',String(!route()));
+    $('driverTools').open=false;
+    document.querySelector('#workspace aside').scrollTop=0;
+  }
   for(const id of ['master','driver','demo'])$(id).hidden=id!==mode;
   document.querySelectorAll('[data-mode]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));
   if(mode!=='master')drawing?.setLatLngs([]);
