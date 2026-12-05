@@ -38,41 +38,59 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 #routeManagerChoices,#demoRouteChoices{max-height:46dvh;overflow:auto;margin:8px 0}
 .demo-route-choice{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
 .demo-route-choice small{display:block}
-/* Keep the map, list, and stop actions in separate rows on phones. */
-#driverRouteToggle{display:none}
+/* iPhone Driver view */
+.phone-driver{display:none}
 @media (max-width:720px), (max-width:950px) and (max-height:500px) and (pointer:coarse){
-  body.driver-mode .shell{overflow:hidden}
-  body.driver-mode header{flex-wrap:nowrap;gap:5px;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));padding-top:max(6px,env(safe-area-inset-top))}
-  body.driver-mode header strong{display:none}
-  body.driver-mode header nav{order:-1;flex-wrap:nowrap;gap:4px}
-  body.driver-mode header button{min-height:44px;padding:5px 9px;font-size:14px}
-  body.driver-mode main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,47fr) minmax(0,53fr)}
-  body.driver-mode aside{min-height:0;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));overscroll-behavior-y:contain}
-  body.driver-mode #driverRouteToggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:44px}
-  #driverRouteName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
-  #driverRouteToggle::after{content:"▾"}
-  #driverRouteToggle[aria-expanded=true]::after{content:"▴"}
-  body.driver-mode #driverRouteToggle[aria-expanded=false] ~ #routeSettings > :not(#status),
-  body.driver-mode #driverRouteToggle[aria-expanded=false] ~ #stopBrowser .map-options{display:none}
-  body.driver-mode #routeSettings{margin:4px 0}
-  body.driver-mode #status:empty,body.driver-mode #stopBrowser > label[for=stopSearch]{display:none}
+  body.driver-mode{--driver-blue:#10384a;--driver-ink:#142f40}
+  body.driver-mode .phone-driver{display:block}
+  body.driver-mode .shell{position:relative;overflow:hidden}
+  body.driver-mode header{position:relative;z-index:800;display:block;background:var(--driver-blue);border:0;padding:4px max(12px,env(safe-area-inset-right)) 7px max(12px,env(safe-area-inset-left));padding-top:max(4px,env(safe-area-inset-top))}
+  body.driver-mode #workspaceTitle{display:none}
+  body.driver-mode #driverHeaderTop{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;font-size:17px;font-weight:750}
+  #driverHeaderTop button{min-height:44px;padding:0;background:transparent;border:0;font-size:25px}
+  #driverProgress{margin:0;text-align:center;color:#c4dce6;font-size:13px}
+  body.driver-mode header nav,body.driver-mode #signOut{display:none}
+  body.driver-mode header.driver-menu-open nav{display:flex;margin-top:6px}
+  body.driver-mode header.driver-menu-open #signOut{display:block;position:absolute;right:max(12px,env(safe-area-inset-right));bottom:6px}
+  body.driver-mode header nav button,body.driver-mode #signOut{min-height:44px;padding:5px 8px;font-size:13px}
+  body.driver-mode main{position:relative;grid-template: minmax(0,1fr) / minmax(0,1fr)}
+  body.driver-mode .map-wrap{grid-area:1/1;overflow:hidden}
+  body.driver-mode #driverOptions{display:none;position:absolute;z-index:710;grid-area:1/1;inset:0;overscroll-behavior:contain;padding:8px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left))}
+  body.driver-mode.driver-options-open #driverOptions{display:block}
+  #driverOptionsTop{display:flex!important;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+  #driverOptionsTop h2{margin:0}
+  body.driver-mode #status:empty{display:none}
   body.driver-mode #stopSearch{width:100%;font-size:16px}
-  body.driver-mode #driverFilters button{min-height:44px}
-  body.driver-mode .stop{min-height:44px}
-  body.driver-mode .map-tools{top:6px;right:6px;left:51px;justify-content:flex-end;gap:4px}
-  body.driver-mode .map-tools button{padding:5px 7px;font-size:12px;min-height:44px}
-  body.driver-mode #driver{padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
-  body.driver-mode #driver details[open]{max-height:22dvh;overflow:auto;overscroll-behavior-y:contain}
-  body.driver-mode #driver details summary{min-height:36px;display:flex;align-items:center}
-  body.driver-mode #driver details summary::before{content:"▸";margin-right:5px}
-  body.driver-mode #driver details[open] summary::before{content:"▾"}
-  body.driver-mode .driver-controls{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.45fr) minmax(0,1fr)}
-  body.driver-mode .driver-controls button{font-size:13px}
+  body.driver-mode #driverFilters button,body.driver-mode .stop{min-height:44px}
+  body.driver-mode .map-tools{display:none}
+  body.driver-mode .leaflet-top.leaflet-left{top:77px}
+  #driverGuidance{position:absolute;z-index:500;inset:8px max(10px,env(safe-area-inset-right)) auto max(10px,env(safe-area-inset-left));padding:9px 12px;border-radius:14px;background:var(--driver-blue);box-shadow:0 3px 10px #132c4140;color:white}
+  #driverGuidanceTitle{display:block;font-size:18px;line-height:1.2}
+  #driverGuidanceStatus{color:#c4dce6;font-size:13px}
+  #driverMapButtons{position:absolute;z-index:500;right:max(10px,env(safe-area-inset-right));bottom:25px}
+  #driverMapButtons button{display:block;width:46px;min-height:44px;margin-top:6px;padding:0;background:#fff;color:var(--driver-ink);border:1px solid #bec9d1;border-radius:12px;font-size:23px;font-weight:750;box-shadow:0 2px 5px #132c4130}
+  #driverMapButtons button[aria-pressed=true]{background:#d9ecff;border-color:#256caa}
+  body.driver-mode #driver{position:relative;z-index:720;padding:9px max(12px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#fff;color:var(--driver-ink);border:0;border-radius:18px 18px 0 0;margin-top:-4px;box-shadow:0 -3px 14px #132c4127}
+  body.driver-mode #next,body.driver-mode #runCounts{display:none}
+  #driverStopMeta{margin:0 0 3px;color:#596979;text-transform:uppercase;font-size:12px;font-weight:750}
+  body.driver-mode #driverStopAddress{margin:0 0 8px;font-size:clamp(20px,5.4vw,26px);line-height:1.12;overflow-wrap:anywhere}
+  body.driver-mode .driver-controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+  body.driver-mode .driver-controls button{min-height:44px;border-radius:10px;font-size:15px}
+  body.driver-mode #complete,body.driver-mode #notOut{grid-column:span 3;grid-row:1;min-height:54px;color:#fff;font-size:18px}
+  body.driver-mode #complete{background:#087454}
+  body.driver-mode #notOut{background:#aa2139}
+  body.driver-mode #driverPrev,body.driver-mode #driverMore,body.driver-mode #driverNext{grid-column:span 2;grid-row:2;background:#f2f5f7;color:var(--driver-ink);border-color:#c8d0d8}
+  body.driver-mode .pin,body.driver-mode .pin-dot{background:#53677f;border:2px solid white;color:white}
+  body.driver-mode .pin-complete{background:#087454}
+  body.driver-mode .pin-exception{background:#aa2139}
+  body.driver-mode .pin-active{border:3px solid #ffbd41;outline:2px solid white}
+  #driverToolHome:empty{display:none}
+  body.driver-mode #driverTools{margin:4px 0 12px}
 }
 @media (orientation:landscape) and (max-width:950px) and (max-height:500px) and (pointer:coarse){
-  body.driver-mode main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
-  body.driver-mode .map-wrap{grid-row:1;grid-column:1}
-  body.driver-mode aside{grid-row:1;grid-column:2}
+  body.driver-mode .shell{grid-template: auto minmax(0,1fr) / minmax(0,1fr) minmax(215px,34%)}
+  body.driver-mode header{grid-column:1/-1}
+  body.driver-mode #driver{border-radius:16px 0 0 0;margin:0;overflow:auto}
 }
 </style>
 </head>
@@ -88,11 +106,11 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </form>
 </main>
 <div id="workspace" class="shell" hidden>
-<header><strong id="workspaceTitle">Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
+<header><div id="driverHeaderTop" class="phone-driver"><button id="driverBack" type="button" aria-label="Back to Master">‹</button><span>Route Builder</span><button id="driverMenu" type="button" aria-label="Workspace menu" aria-expanded="false">☰</button></div><p id="driverProgress" class="phone-driver"></p><strong id="workspaceTitle">Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
-<aside>
+<aside id="driverOptions"><div class="phone-driver"><div id="driverOptionsTop"><h2>Driver options</h2><button id="driverOptionsClose" type="button">Back to map</button></div><div class="actions"><button id="driverFit">Fit route</button><button id="driverSatellite">Satellite</button><button id="driverHouses">House numbers</button></div></div>
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
-<button id="driverRouteToggle" type="button" aria-expanded="false" aria-controls="routeSettings driverMapOptions">Route <span id="driverRouteName"></span></button>
+<div id="driverToolHome"></div>
 <section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageRoutes">Manage routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
@@ -120,16 +138,16 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </div>
 <div id="stops"></div><div class="actions"><button id="prev">Previous</button><button id="nextPage">Next</button><small id="page"></small></div></section>
 </aside>
-<div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="houseNumbers" aria-pressed="false">House numbers: Off</button><button id="dropPin" aria-pressed="false">Drop pin</button><button id="sat" aria-pressed="false">Satellite</button></div></div>
+<div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="houseNumbers" aria-pressed="false">House numbers: Off</button><button id="dropPin" aria-pressed="false">Drop pin</button><button id="sat" aria-pressed="false">Satellite</button></div><div id="driverGuidance" class="phone-driver"><strong id="driverGuidanceTitle"></strong><span id="driverGuidanceStatus"></span></div><div id="driverMapButtons" class="phone-driver"><button id="driverLocate" aria-label="Center map on truck or current stop" title="Center map">⌖</button><button id="driverFollow" aria-label="Follow truck" aria-pressed="false" title="Follow truck">↑</button><button id="driverMapMore" aria-label="Map and route options" aria-expanded="false" aria-controls="driverOptions" title="Map options">⋯</button></div></div>
 </main>
 <section id="driver" aria-label="Driver controls" hidden>
-<h2 id="next">Next stop</h2>
-<div class="driver-controls"><button id="driverPrev">‹ Previous</button><button id="complete" class="primary">✓ Complete</button><button id="notOut">× Not Out</button><button id="driverNext">Next ›</button></div>
+<h2 id="next">Next stop</h2><div class="phone-driver" aria-live="polite"><p id="driverStopMeta"></p><h2 id="driverStopAddress"></h2></div>
+<div class="driver-controls"><button id="driverPrev">‹ Previous</button><button id="complete" class="primary">✓ Complete</button><button id="notOut">× Not Out</button><button id="driverMore" class="phone-driver" aria-expanded="false" aria-controls="driverOptions">More</button><button id="driverNext">Next ›</button></div>
 <p id="runCounts" class="muted"></p>
-<details id="driverTools"><summary>Driver tools</summary>
+<div id="driverToolDock"><details id="driverTools"><summary>Driver tools</summary>
 <div class="actions"><button id="blocked">Blocked</button><button id="skip">Skip</button><button id="undoDriver">Undo</button><button id="reportCsv">Download report CSV</button><button id="gps">Start GPS</button><label><input id="auto" type="checkbox"> Auto-check after stop</label><button id="resetDriver">Reset run</button></div>
 <p id="gpsStatus" class="status"></p><button id="startAt" hidden>Start at selected stop</button><button id="resetStart" hidden>Clear selected start</button>
-</details>
+</details></div>
 </section>
 </div>
 <dialog id="routeManager">
@@ -379,6 +397,7 @@ const stopUndos=new Map(),routeWrites=new Set();
 const stopMetadata=['manualOrderActive','rbFirstStopId','rbLastStopId','rbSequenceKind','rbRebuildSequenced'];
 const selectedPins=new Set();
 let pdfDownloading=false;
+let driverLocation=null,driverGpsError=false;
 let playback=0,frame=0,lastFrame=0,pathDistance=[],demoSchedule=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null,approachedAt=0;
 let map,street,satellite,line,pins,drawing,passLine,addressLayer;
 let droppingPin=false,addingMapStop=false,houseNumbers=false,addressTimer,addressRequest,addressKey='';
@@ -440,11 +459,12 @@ function drawPins(){
     const excluded=stop.serviceState==='excluded';
     if(!valid(p)||!bounds.contains(p)||(excluded&&!(mode==='master'&&$('filter').value==='excluded')))return;
     const flag=highlightReview()&&reviewFlag(stop),focus=stop.id===selected||stop===upcoming,chosen=selectedPins.has(stop.id);
+    const markerSize=mode==='driver'&&focus&&!numbers?16:diameter;
     const cls=numbers?'pin':'pin-dot';
     const status=mode==='driver'?state(stop):'Pending';
     const statusClass=status==='Complete'?' pin-complete':status!=='Pending'?' pin-exception':'';
     const style=cls+(flag?' '+cls+'-warning':'')+statusClass+(focus?' pin-active':'')+(excluded?' pin-excluded':'')+(chosen?' pin-selected':'');
-    const icon=L.divIcon({className:style,html:numbers?String(i+1):'',iconSize:[diameter,diameter]});
+    const icon=L.divIcon({className:style,html:numbers?String(i+1):'',iconSize:[markerSize,markerSize]});
     const marker=L.marker(p,{icon,title:stop.address||'Stop '+(i+1),zIndexOffset:focus||chosen?1000:0}).on('click',()=>{
       if(drawn||placingPin||droppingPin)return;
       if(bulk)togglePin(stop.id);else choose(stop);
@@ -550,8 +570,6 @@ function refresh(){
     return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
   }));
   $('route').value=active||'';
-  $('driverRouteName').textContent=r?.name||'Choose a route';
-  if(!r)$('driverRouteToggle').setAttribute('aria-expanded','true');
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes here. '+(routes.length?routes.length+' routes in your other lines.':isDemo?'No routes have been approved for Demo yet.':'In Master, use Import old Master routes to bring over your cloud library.');
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
@@ -582,6 +600,10 @@ function updateDriver(){
   $('next').textContent=stop?'Stop '+(r.stops.indexOf(stop)+1)+' · '+(stop.address||'Unnamed stop')+' · '+state(stop)+(reviewFlag(stop)?' · Check pass':''):'No pending confirmed pickups';
   const counts=Object.fromEntries(driverStatuses.map(status=>[status,0]));
   for(const s of stops)counts[state(s)]++;
+  $('driverProgress').textContent=r?counts.Complete.toLocaleString()+' completed · '+counts.Pending.toLocaleString()+' pending':'Choose a route';
+  $('driverStopMeta').textContent=stop?'Stop '+(r.stops.indexOf(stop)+1)+' of '+r.stops.length.toLocaleString()+' · '+state(stop)+(reviewFlag(stop)?' · Check pass':''):'';
+  $('driverStopAddress').textContent=stop?(stop.address||'Unnamed stop'):r?'No pending pickups':'Choose a route';
+  updateDriverGuidance();
   $('runCounts').textContent=r?stops.length+' stops · '+counts.Pending+' pending · '+counts.Complete+' complete · '+counts['Not Out']+' not out'+(counts.Blocked+counts.Skipped?' · '+(counts.Blocked+counts.Skipped)+' other':''):'';
   const totals={all:stops.length,pending:counts.Pending,exceptions:counts['Not Out']+counts.Blocked+counts.Skipped,complete:counts.Complete};
   const names={all:'All',pending:'Pending',exceptions:'Exceptions',complete:'Complete'};
@@ -623,7 +645,7 @@ function resetView(){
   halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';$('demoPickups').textContent='';
   if(truck){truck.remove();truck=null;}
   if(watch!==null)navigator.geolocation.clearWatch(watch);
-  watch=null;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
+  watch=null;driverLocation=null;driverGpsError=false;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
   drawn=null;placingPin=false;updateDropPin(false);selected=null;page=0;bulk=false;selectedPins.clear();$('drawPanel').hidden=true;$('stopEditor').hidden=true;clearReview();
 }
 function select(id,refit=true){
@@ -1327,7 +1349,10 @@ $('resetStart').onclick=safe(()=>setStart(active,null));
 $('auto').onchange=clearMotion;
 async function locationFix(fix){
   const p=[fix.coords.latitude,fix.coords.longitude],now=fix.timestamp;
+  driverGpsError=false;
+  driverLocation=fix.coords.accuracy<=30?p:null;
   placeTruck(p);
+  updateDriverGuidance();
   const previous=lastFix;lastFix={p,now};
   const r=route(),s=nextStop();
   if(!$('auto').checked||!s||driverStop()!==s||reviewFlag(s)||!previous)return;
@@ -1360,11 +1385,11 @@ async function locationFix(fix){
 }
 $('gps').onclick=()=>{
   if(watch!==null){
-    navigator.geolocation.clearWatch(watch);watch=null;clearMotion();$('gps').textContent='Start GPS';$('gpsStatus').textContent='GPS stopped.';return;
+    navigator.geolocation.clearWatch(watch);watch=null;driverLocation=null;driverGpsError=false;clearMotion();$('gps').textContent='Start GPS';$('gpsStatus').textContent='GPS stopped.';updateDriverGuidance();return;
   }
-  if(!navigator.geolocation){$('gpsStatus').textContent='GPS unavailable.';return;}
-  watch=navigator.geolocation.watchPosition(safe(locationFix),err=>{$('gpsStatus').textContent=err.message;},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
-  $('gps').textContent='Stop GPS';$('gpsStatus').textContent='Waiting for location…';
+  if(!navigator.geolocation){driverGpsError=true;$('gpsStatus').textContent='GPS unavailable.';updateDriverGuidance();return;}
+  watch=navigator.geolocation.watchPosition(safe(locationFix),err=>{driverLocation=null;driverGpsError=true;$('gpsStatus').textContent=err.message;updateDriverGuidance();},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  driverGpsError=false;$('gps').textContent='Stop GPS';$('gpsStatus').textContent='Waiting for location…';updateDriverGuidance();
 };
 function halt(){cancelAnimationFrame(frame);frame=0;lastFrame=0;$('play').textContent='Play'}
 function demoPosition(position){
@@ -1394,26 +1419,90 @@ $('play').onclick=()=>{
 };
 $('seek').oninput=e=>demoPosition(Number(e.target.value)/1000*(pathDistance.at(-1)||0));
 $('restart').onclick=()=>{halt();demoPosition(0);};
-$('driverRouteToggle').onclick=()=>{
-  const toggle=$('driverRouteToggle');
-  toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+const phoneDriver=matchMedia('(max-width:720px), (max-width:950px) and (max-height:500px) and (pointer:coarse)');
+function updateDriverGuidance(){
+  const r=route(),stop=driverStop(),pass=r&&stop&&!reviewFlag(stop)?recordedPass(r,stop):null;
+  const gps=driverGpsError?'GPS unavailable':watch===null?'GPS off':driverLocation?'GPS on':'Waiting for accurate GPS';
+  const target=pass?[pass.a[0]+(pass.b[0]-pass.a[0])*pass.q.t,pass.a[1]+(pass.b[1]-pass.a[1])*pass.q.t]:null;
+  const miles=driverLocation&&target?dist(driverLocation,target)/1609.344:null;
+  $('driverGuidanceTitle').textContent=!r?'Choose a route':!stop?'No pending pickups':!pass?'Manual check-off':miles===null?'Follow the recorded route':miles<.01?'Near recorded pickup':miles.toFixed(2)+' mi to recorded pickup';
+  $('driverGuidanceStatus').textContent=(miles!==null?'Straight-line distance · ':r?.points.length>1?'GPX route · ':'')+gps;
+}
+function setDriverOptions(open){
+  document.body.classList.toggle('driver-options-open',open);
+  for(const id of ['driverMore','driverMapMore'])$(id).setAttribute('aria-expanded',String(open));
+  if(open)$('driverOptions').scrollTop=0;
+}
+function syncDriverLayout(){
+  const mobile=mode==='driver'&&phoneDriver.matches;
+  const home=$(mobile?'driverToolHome':'driverToolDock');
+  if($('driverTools').parentElement!==home)home.append($('driverTools'));
+  if(!mobile)setDriverOptions(false);
+  line?.setStyle({color:mobile?'#256dd9':'#40c5b0',weight:mobile?6:4});
+}
+function syncDriverMapButtons(){
+  for(const [id,original] of [['driverSatellite','sat'],['driverHouses','houseNumbers']]){
+    $(id).disabled=$(original).disabled||!map;
+    $(id).setAttribute('aria-pressed',$(original).getAttribute('aria-pressed'));
+  }
+}
+function centerDriverMap(){
+  const stop=driverStop(),point=driverLocation||(stop&&pin(stop));
+  if(map&&valid(point))map.setView(point,Math.max(map.getZoom(),16),{animate:false});
+  else fit();
+}
+function setDriverMenu(open){
+  $('driverMenu').closest('header').classList.toggle('driver-menu-open',open);
+  $('driverMenu').setAttribute('aria-expanded',String(open));
+}
+phoneDriver.addEventListener('change',syncDriverLayout);
+$('driverMenu').onclick=()=>setDriverMenu($('driverMenu').getAttribute('aria-expanded')!=='true');
+$('driverBack').onclick=()=>document.querySelector('[data-mode="master"]').click();
+$('driverOptionsClose').onclick=()=>{setDriverOptions(false);$('driverMore').focus();};
+for(const id of ['driverMore','driverMapMore']){
+  $(id).onclick=()=>{
+    const open=$(id).getAttribute('aria-expanded')!=='true';
+    setDriverOptions(open);
+    if(open){syncDriverMapButtons();$('driverOptionsClose').focus();}
+  };
+}
+$('driverLocate').onclick=centerDriverMap;
+$('driverFollow').onclick=()=>{
+  $('follow').checked=!$('follow').checked;
+  $('follow').dispatchEvent(new Event('change'));
+  if($('follow').checked){
+    centerDriverMap();
+    if(watch===null)$('gps').click();
+  }
 };
+$('follow').addEventListener('change',()=>$('driverFollow').setAttribute('aria-pressed',String($('follow').checked)));
+for(const [id,original] of [['driverFit','fit'],['driverSatellite','sat'],['driverHouses','houseNumbers']]){
+  $(id).onclick=()=>{
+    if($(original).disabled)return;
+    $(original).click();
+    syncDriverMapButtons();
+    setDriverOptions(false);
+    $('driverMapMore').focus();
+  };
+}
 if(window.ResizeObserver){
   new ResizeObserver(()=>map?.invalidateSize({pan:false})).observe($('map'));
 }
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
+  setDriverMenu(false);
   if(mode===button.dataset.mode)return;
   resetView();mode=button.dataset.mode;
   document.body.classList.toggle('driver-mode',mode==='driver');
+  syncDriverLayout();
   if(mode==='driver'){
-    $('driverRouteToggle').setAttribute('aria-expanded',String(!route()));
-    $('driverTools').open=false;
-    document.querySelector('#workspace aside').scrollTop=0;
+    $('driverTools').open=phoneDriver.matches;
+    setDriverOptions(phoneDriver.matches&&!route());
   }
   for(const id of ['master','driver','demo'])$(id).hidden=id!==mode;
   document.querySelectorAll('[data-mode]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===button)));
   if(mode!=='master')drawing?.setLatLngs([]);
   msg('');refresh();map?.invalidateSize();
+  if(mode==='driver'&&phoneDriver.matches&&route())centerDriverMap();
 });
 $('fit').onclick=fit;
 $('sat').onclick=()=>{
