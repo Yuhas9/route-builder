@@ -106,7 +106,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </dialog>
 <dialog id="demoApproval">
 <h2>Manage Demo Routes</h2>
-<p class="muted">Selected routes share their saved track and customer addresses with anyone who has the demo login. This list uses the routes saved in the Master cloud library.</p>
+<p class="muted">This list shows the routes in your new Master. Approved routes share their track and customer addresses with anyone who has the demo login.</p>
 <p id="demoDeviceNote" class="muted"></p>
 <div id="demoRouteChoices"></div>
 <output id="demoApprovalStatus" class="status" role="status"></output>
@@ -1486,52 +1486,91 @@ if(isDemo){
   $('demoNotice').hidden=false;
   for(const id of ['manageRoutes','manageDemoRoutes','importCloudRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
 }
-let publishedChoices=[];
-let publishingDemo=false;
+let publishedChoices=[],priorDemoApprovals=new Set();
+let publishingDemo=false,loadingDemoApprovals=false;
+function demoRouteSnapshot(r){
+  return JSON.stringify({
+    name:r.name,
+    mode:lineForMode(r.mode),
+    points:r.points,
+    recordedPoints:savedRecordedTrack(r),
+    stops:r.stops,
+    firstPickupIndex:r.firstPickupIndex||0,
+    sequenceKind:r.rbSequenceKind||'',
+    dumpMarkers:r.dumpMarkers||[]
+  },(_,value)=>value&&typeof value==='object'&&!Array.isArray(value)
+    ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
+}
+async function savedMasterRoutes(id){
+  const {data,error}=await authClient.from('route_libraries').select('data').eq('user_id',id).maybeSingle();
+  if(error)throw error;
+  const saved=Array.isArray(data?.data)?data.data:[];
+  return new Map(saved.filter(r=>r?.id).map(r=>[String(r.id),r]));
+}
 $('manageDemoRoutes').onclick=async()=>{
-  if(isDemo||!accountId||!authClient||publishingDemo)return;
-  const choices=$('demoRouteChoices'),status=$('demoApprovalStatus');
-  $('demoApproval').showModal();choices.replaceChildren();publishedChoices=[];
-  $('publishDemo').disabled=true;$('demoDeviceNote').textContent='';status.textContent='Loading saved routes and approvals…';
+  if(isDemo||!accountId||!authClient||publishingDemo||loadingDemoApprovals)return;
+  const id=accountId,choices=$('demoRouteChoices'),status=$('demoApprovalStatus');
+  $('demoApproval').showModal();choices.replaceChildren();publishedChoices=[];priorDemoApprovals=new Set();
+  $('publishDemo').disabled=true;$('demoDeviceNote').textContent='';status.textContent='Checking which current routes can be shared…';
+  loadingDemoApprovals=true;
   try{
-    const approval=await authClient.rpc('get_demo_route_selection');
+    const [approval,cloud]=await Promise.all([authClient.rpc('get_demo_route_selection'),savedMasterRoutes(id)]);
     if(approval.error)throw approval.error;
-    const master=await authClient.from('route_libraries').select('data').eq('user_id',accountId).maybeSingle();
-    if(master.error)throw master.error;
-    const saved=Array.isArray(master.data?.data)?master.data.data.filter(r=>r?.id):[];
-    const selectedIds=new Set((Array.isArray(approval.data)?approval.data:[]).map(String));
-    const savedIds=new Set(saved.map(r=>String(r.id)));
-    const localOnly=routes.filter(r=>!savedIds.has(r.id)).length;
-    if(localOnly)$('demoDeviceNote').textContent=localOnly+' routes saved only on this device are unavailable for demo publishing.';
-    publishedChoices=saved.map(r=>{
+    if(accountId!==id||!$('demoApproval').open)return;
+    priorDemoApprovals=new Set((Array.isArray(approval.data)?approval.data:[]).map(String));
+    publishedChoices=routes.map(r=>{
+      const old=cloud.get(r.id),snapshot=demoRouteSnapshot(r);
+      const available=!!old&&demoRouteSnapshot(old)===snapshot;
       const check=document.createElement('input');
-      check.type='checkbox';check.checked=selectedIds.has(String(r.id));
+      check.type='checkbox';check.disabled=!available;check.checked=available&&priorDemoApprovals.has(r.id);
       const label=document.createElement('label');label.className='demo-route-choice';
       const detail=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');
       name.textContent=r.name||'Unnamed route';
-      meta.textContent=businessLines[lineForMode(r.mode)]+' · '+(r.stops?.length||0)+' stops · '+(r.points?.length||0)+' track points';
+      const availability=available?'':old?' · Different cloud version':' · Saved on this device only';
+      meta.textContent=businessLines[lineForMode(r.mode)]+' · '+(r.stops?.length||0)+' stops · '+(r.points?.length||0)+' track points'+availability;
       detail.append(name,meta);label.append(check,detail);choices.append(label);
-      return {id:String(r.id),check};
+      return {id:r.id,check,snapshot};
     });
-    $('publishDemo').disabled=!publishedChoices.length&&!selectedIds.size;
-    status.textContent=saved.length?'Select the saved routes you want to share.':'No routes are saved in the Master cloud library.';
+    const unavailable=publishedChoices.filter(item=>item.check.disabled).length;
+    if(unavailable)$('demoDeviceNote').textContent='Routes with newer edits or device-only saves need cloud publishing support before they can be shared.';
+    const hiddenApprovals=[...priorDemoApprovals].filter(key=>!publishedChoices.some(item=>item.id===key&&!item.check.disabled)).length;
+    const ready=publishedChoices.length-unavailable;
+    $('publishDemo').disabled=!ready&&!priorDemoApprovals.size;
+    status.textContent=(ready?'Choose the routes you want to share.':routes.length?'None of these current copies are available to publish yet.':'No routes saved in the new Master.')+
+      (hiddenApprovals?' '+hiddenApprovals+' older '+(hiddenApprovals===1?'approval will':'approvals will')+' be removed if you update Demo.':'');
   }catch(error){status.textContent='Could not load demo approvals. '+(error.message||String(error));}
+  finally{loadingDemoApprovals=false;}
 };
 $('publishDemo').onclick=async()=>{
-  if(isDemo||!accountId||!authClient||publishingDemo)return;
-  const ids=publishedChoices.filter(item=>item.check.checked).map(item=>item.id);
-  if(!confirm(ids.length?'Share '+ids.length+' selected '+(ids.length===1?'route':'routes')+' with the demo account?':'Remove all approved routes from Demo?'))return;
+  if(isDemo||!accountId||!authClient||publishingDemo||loadingDemoApprovals)return;
+  const id=accountId,selected=publishedChoices.filter(item=>item.check.checked&&!item.check.disabled);
+  const ids=selected.map(item=>item.id);
+  const removed=[...priorDemoApprovals].filter(key=>!ids.includes(key)).length;
+  const prompt=ids.length?'Share '+ids.length+' selected '+(ids.length===1?'route':'routes')+' with the demo account?':'Remove all approved routes from Demo?';
+  if(!confirm(prompt+(ids.length&&removed?' This will remove '+removed+' previous '+(removed===1?'approval.':'approvals.') :'')))return;
   publishingDemo=true;
   const status=$('demoApprovalStatus');
   $('publishDemo').disabled=true;$('closeDemoApproval').disabled=true;
   status.textContent='Updating demo routes…';
   try{
+    if(selected.length){
+      const cloud=await savedMasterRoutes(id);
+      for(const item of selected){
+        const local=routes.find(r=>r.id===item.id),saved=cloud.get(item.id);
+        if(!local||!saved||demoRouteSnapshot(local)!==item.snapshot||demoRouteSnapshot(saved)!==item.snapshot)throw Error('A route version changed. Close and reopen Manage Demo Routes.');
+      }
+    }
+    if(accountId!==id)throw Error('Your session changed. Sign in again.');
     const {data,error}=await authClient.rpc('sync_demo_routes',{p_route_ids:ids});
     if(error)throw error;
+    priorDemoApprovals=new Set(ids);
     const count=data?.route_count??ids.length;
     status.textContent=count+' '+(count===1?'route':'routes')+' approved for Demo. Demo users will see the update when they sign in again.';
   }catch(error){status.textContent='Could not update demo routes. '+(error.message||String(error));}
-  finally{publishingDemo=false;$('publishDemo').disabled=false;$('closeDemoApproval').disabled=false;}
+  finally{
+    publishingDemo=false;$('closeDemoApproval').disabled=false;
+    $('publishDemo').disabled=!publishedChoices.some(item=>!item.check.disabled)&&!priorDemoApprovals.size;
+  }
 };
 function closeWorkspace(){
   $('workspace').hidden=true;$('loginGate').hidden=false;
