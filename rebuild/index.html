@@ -14,20 +14,6 @@
 .shell{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}header strong{font-size:19px}nav,.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(0,1fr)}aside{overflow:auto;padding:13px;background:#172d29}section{margin-bottom:13px}h2,h3,p{margin:0 0 8px}h2{font-size:17px}h3{font-size:14px}.muted,small{color:var(--muted)}select{max-width:100%}#route{width:100%}#map{min-height:0;background:#344a46}.map-wrap{position:relative;min-height:0;display:grid}.map-tools{position:absolute;z-index:500;top:9px;right:9px}.map-tools button{box-shadow:0 1px 5px #0009}.status{display:block;line-height:1.4;min-height:1.4em;color:#cae7ce;margin-top:8px;overflow-wrap:anywhere}.stop{display:block;width:100%;text-align:left;margin:4px 0}.stop[aria-current=true]{border-color:var(--accent)}.warning{color:#ffe199}.pin{background:#e2fff0;color:#123c2c;border:1px solid #174b3f;border-radius:50%;display:grid;place-items:center;font-weight:700}.pin-warning{background:#ffde83;color:#322508}.pin-active{background:#fff;border:2px solid #4ce2a0}.pin-selected{background:#c5b0ff;color:#19112c;outline:2px solid #4e3099}.pin-excluded{opacity:.58}.pin-dot{background:#e2fff0;border-radius:50%;border:1px solid #174b3f}.pin-dot-warning{background:#ffde83}.pin-house{font-size:10px;color:#152d28;background:#f4fff9;padding:1px 3px;border:1px solid #60766d;border-radius:3px;white-space:nowrap}.leaflet-tooltip.pin-house:before{display:none}.leaflet-container{font:12px system-ui,sans-serif}.track-key{margin-top:6px}details summary{cursor:pointer;padding:9px 0;font-weight:650}input[type=range]{width:100%}label{display:block;margin:3px 0}dialog{max-width:min(440px,93vw);background:#172d29;color:inherit;border:1px solid var(--line);border-radius:12px;padding:18px}dialog::backdrop{background:#0009}[hidden]{display:none!important}
 @media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(210px,54%) minmax(0,1fr)}.map-wrap{grid-row:1}aside{grid-row:2;padding:11px}header{padding:8px 10px}nav button{min-height:38px;padding:6px 10px}}
-#printSheet{display:none}
-@media print{
-  @page{margin:.55in}
-  :root,body{background:#fff;color:#111;font:11pt system-ui,sans-serif}
-  .shell,dialog{display:none}
-  #printSheet{display:block}
-  #printSheet h1{margin:0 0 5pt;font-size:17pt}
-  #printSheet p{margin:0 0 11pt}
-  #printSheet table{width:100%;border-collapse:collapse;font-size:10pt}
-  #printSheet thead{display:table-header-group}
-  #printSheet tr{break-inside:avoid}
-  #printSheet th,#printSheet td{text-align:left;border-bottom:1px solid #aaa;padding:4pt 6pt}
-  #printSheet th:first-child,#printSheet td:first-child{width:4em;text-align:right}
-}
 </style>
 </head>
 <body>
@@ -40,7 +26,7 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
-<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="printStops">Print stop list</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
+<div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
 <details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
 <div id="passReview" hidden></div>
 <div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="reviewStop">Review this stop</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
@@ -68,10 +54,6 @@ main{min-height:0;display:grid;grid-template-columns:minmax(305px,360px) minmax(
 <div class="map-wrap"><div id="map" aria-label="Route map"></div><div class="map-tools actions"><button id="fit">Fit route</button><button id="sat" aria-pressed="false">Satellite</button></div></div>
 </main>
 </div>
-<section id="printSheet" aria-label="Printable stop list">
-<h1 id="printRouteName"></h1><p id="printRouteCount"></p>
-<table><thead><tr><th scope="col">Stop</th><th scope="col">Address</th></tr></thead><tbody id="printRouteRows"></tbody></table>
-</section>
 <dialog id="importDialog"><h2>Import routes</h2><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
 <label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
 <output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
@@ -269,6 +251,7 @@ const safe=(work)=>async(...args)=>{
 let routes=[],runs={},active=null,mode='master',selected=null,page=0,drawn=null,reviewOptions=[],placingPin=false;
 let bulk=false,bulkSaving=false;
 const selectedPins=new Set();
+let pdfDownloading=false;
 let playback=0,frame=0,lastFrame=0,pathDistance=[],demoSchedule=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null,approachedAt=0;
 let map,street,satellite,line,pins,drawing,passLine;
 if(typeof L!=='undefined'){
@@ -418,7 +401,7 @@ function refresh(){
   for(const id of ['complete','notOut','skip'])$(id).disabled=!next;
   $('next').textContent=next?(r.stops.indexOf(next)+1)+'. '+(next.address||'Unnamed stop')+(reviewFlag(next)?' · Check pass':''):'No pending confirmed pickups';
   $('play').disabled=!r||r.points.length<2;
-  $('printStops').disabled=!r?.stops.some(s=>s.serviceState!=='excluded');
+  $('downloadStops').disabled=pdfDownloading||!r?.stops.some(s=>s.serviceState!=='excluded');
   const confirmed=r?.stops.filter(pickup)||[];
   demoSchedule=confirmed.filter(s=>!reviewFlag(s)&&recordedPass(r,s)).map(s=>s.gpxSequence).sort((a,b)=>a-b);
   const unmatched=confirmed.length-demoSchedule.length;
@@ -566,24 +549,74 @@ $('exportGPX').onclick=()=>{
   const track=r.points.map(([lat,lon])=>'<trkpt lat="'+lat+'" lon="'+lon+'"/>').join('');
   exportFile(r.name.replace(/[^a-z0-9 -]/gi,'-')+'.gpx','<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Route Builder" xmlns="http://www.topografix.com/GPX/1/1">'+waypoints+(track?'<trk><name>'+esc(r.name)+'</name><trkseg>'+track+'</trkseg></trk>':'')+'</gpx>','application/gpx+xml');
 };
-$('printStops').onclick=()=>{
+function loadStopPdfLibrary(){
+  if(window.jspdf?.jsPDF)return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js';
+    script.integrity='sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3';
+    script.crossOrigin='anonymous';
+    script.onload=()=>window.jspdf?.jsPDF?resolve(window.jspdf.jsPDF):reject(Error('PDF export could not start.'));
+    script.onerror=()=>{script.remove();reject(Error('PDF export could not load. Check your connection and try again.'));};
+    document.head.append(script);
+  });
+}
+function makeStopPdf(JsPDF,name,included){
+  const pdf=new JsPDF({unit:'pt',format:'letter',compress:true});
+  pdf.setProperties({title:name+' stop list'});
+  const width=pdf.internal.pageSize.getWidth(),height=pdf.internal.pageSize.getHeight();
+  const margin=40,stopX=margin+29,addressX=margin+48,lineHeight=13;
+  let y,firstRowY;
+  function header(){
+    pdf.setTextColor(20);
+    pdf.setFont('helvetica','bold');pdf.setFontSize(15);
+    const heading=pdf.splitTextToSize(name,width-2*margin).slice(0,2);
+    pdf.text(heading,margin,margin);
+    y=margin+19*heading.length;
+    pdf.setFontSize(9);pdf.setFont('helvetica','normal');
+    pdf.text(included.length.toLocaleString()+' stops in current route order',margin,y);
+    y+=18;pdf.setFont('helvetica','bold');pdf.setFontSize(10);
+    pdf.text('Stop',stopX,y,{align:'right'});
+    pdf.text('Address',addressX,y);
+    pdf.setDrawColor(150);pdf.line(margin,y+5,width-margin,y+5);
+    y+=19;firstRowY=y;pdf.setFont('helvetica','normal');
+  }
+  header();
+  for(const {stop,i} of included){
+    const address=String(stop.address||'Unnamed stop').replace(/\s+/g,' ').trim()||'Unnamed stop';
+    const lines=pdf.splitTextToSize(address,width-margin-addressX);
+    if(y+(lines.length-1)*lineHeight>height-margin&&y>firstRowY){pdf.addPage();header();}
+    for(let line=0;line<lines.length;line++){
+      if(y>height-margin){pdf.addPage();header();}
+      if(line===0)pdf.text(String(i+1),stopX,y,{align:'right'});
+      pdf.text(lines[line],addressX,y);y+=lineHeight;
+    }
+    y+=3;
+  }
+  const pages=pdf.getNumberOfPages();
+  for(let page=1;page<=pages;page++){
+    pdf.setPage(page);pdf.setFontSize(9);pdf.setTextColor(90);
+    pdf.text(page+' / '+pages,width-margin,height-20,{align:'right'});
+  }
+  return pdf;
+}
+$('downloadStops').onclick=safe(async()=>{
   const r=route();
-  if(!r)return;
+  if(!r||pdfDownloading)return;
   const included=rows().filter(({stop})=>stop.serviceState!=='excluded');
   if(!included.length)return;
-  $('printRouteName').textContent=r.name;
-  $('printRouteCount').textContent=included.length.toLocaleString()+' stops in current route order. Stop numbers match the map.';
-  $('printRouteRows').replaceChildren(...included.map(({stop,i})=>{
-    const row=document.createElement('tr');
-    for(const value of [i+1,stop.address||'Unnamed stop']){
-      const cell=document.createElement('td');
-      cell.textContent=value;
-      row.append(cell);
-    }
-    return row;
-  }));
-  window.print();
-};
+  pdfDownloading=true;$('downloadStops').disabled=true;
+  try{
+    const JsPDF=await loadStopPdfLibrary();
+    const pdf=makeStopPdf(JsPDF,r.name,included);
+    const filename=r.name.replace(/[^a-z0-9 -]/gi,'-').slice(0,100).trim()||'route';
+    exportFile(filename+'-stops.pdf',pdf.output('blob'),'application/pdf');
+    msg('Stop list PDF downloaded.');
+  }finally{
+    pdfDownloading=false;
+    $('downloadStops').disabled=!route()?.stops.some(s=>s.serviceState!=='excluded');
+  }
+});
 $('exportCSV').onclick=()=>{
   const r=route();
   const csvCell=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
