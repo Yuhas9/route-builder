@@ -48,6 +48,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
   body.driver-mode #workspaceTitle{display:none}
   body.driver-mode #driverHeaderTop{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;font-size:17px;font-weight:750}
   #driverHeaderTop button{min-height:44px;padding:0;background:transparent;border:0;font-size:25px}
+  #driverHeaderTop #driverRoutePicker{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
   #driverProgress{margin:0;text-align:center;color:#c4dce6;font-size:13px}
   body.driver-mode header nav,body.driver-mode #signOut{display:none}
   body.driver-mode header.driver-menu-open nav{display:flex;margin-top:6px}
@@ -106,12 +107,12 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </form>
 </main>
 <div id="workspace" class="shell" hidden>
-<header><div id="driverHeaderTop" class="phone-driver"><button id="driverBack" type="button" aria-label="Back to Master">‹</button><span>Route Builder</span><button id="driverMenu" type="button" aria-label="Workspace menu" aria-expanded="false">☰</button></div><p id="driverProgress" class="phone-driver"></p><strong id="workspaceTitle">Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
+<header><div id="driverHeaderTop" class="phone-driver"><button id="driverBack" type="button" aria-label="Back to Master">‹</button><button id="driverRoutePicker" type="button" aria-label="Choose route" aria-controls="driverOptions" aria-expanded="false">Routes ▾</button><button id="driverMenu" type="button" aria-label="Workspace menu" aria-expanded="false">☰</button></div><p id="driverProgress" class="phone-driver"></p><strong id="workspaceTitle">Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
 <aside id="driverOptions"><div class="phone-driver"><div id="driverOptionsTop"><h2>Driver options</h2><button id="driverOptionsClose" type="button">Back to map</button></div><div class="actions"><button id="driverFit">Fit route</button><button id="driverSatellite">Satellite</button><button id="driverHouses">House numbers</button></div></div>
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
+<section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output><button id="driverFindRoutes" class="phone-driver" type="button" hidden>Open Master to load routes</button></section>
 <div id="driverToolHome"></div>
-<section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
 <button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageRoutes">Manage routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
@@ -570,6 +571,9 @@ function refresh(){
     return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
   }));
   $('route').value=active||'';
+  $('driverRoutePicker').textContent=(r?.name||'Choose route')+' ▾';
+  $('driverRoutePicker').setAttribute('aria-label',r?'Choose route. Current route: '+r.name:'Choose route');
+  $('driverFindRoutes').hidden=routes.length>0||isDemo;
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes here. '+(routes.length?routes.length+' routes in your other lines.':isDemo?'No routes have been approved for Demo yet.':'In Master, use Import old Master routes to bring over your cloud library.');
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
@@ -915,7 +919,14 @@ $('businessLine').onchange=e=>{
   msg('');
   select(routeForLine(activeLine,routeByLine[activeLine])?.id||null);
 };
-$('route').onchange=e=>select(e.target.value);
+$('route').onchange=e=>{
+  select(e.target.value);
+  if(mode==='driver'&&phoneDriver.matches&&route()){
+    setDriverOptions(false);
+    centerDriverMap();
+    $('driverRoutePicker').focus();
+  }
+};
 $('routeBusinessLine').onchange=e=>{$('moveBusinessLine').disabled=e.target.value===activeLine;};
 $('moveBusinessLine').onclick=safe(async()=>{
   const r=route(),target=$('routeBusinessLine').value;
@@ -1430,7 +1441,7 @@ function updateDriverGuidance(){
 }
 function setDriverOptions(open){
   document.body.classList.toggle('driver-options-open',open);
-  for(const id of ['driverMore','driverMapMore'])$(id).setAttribute('aria-expanded',String(open));
+  for(const id of ['driverMore','driverMapMore','driverRoutePicker'])$(id).setAttribute('aria-expanded',String(open));
   if(open)$('driverOptions').scrollTop=0;
 }
 function syncDriverLayout(){
@@ -1458,8 +1469,9 @@ function setDriverMenu(open){
 phoneDriver.addEventListener('change',syncDriverLayout);
 $('driverMenu').onclick=()=>setDriverMenu($('driverMenu').getAttribute('aria-expanded')!=='true');
 $('driverBack').onclick=()=>document.querySelector('[data-mode="master"]').click();
-$('driverOptionsClose').onclick=()=>{setDriverOptions(false);$('driverMore').focus();};
-for(const id of ['driverMore','driverMapMore']){
+$('driverFindRoutes').onclick=()=>$('driverBack').click();
+$('driverOptionsClose').onclick=()=>{setDriverOptions(false);$('driverRoutePicker').focus();};
+for(const id of ['driverMore','driverMapMore','driverRoutePicker']){
   $(id).onclick=()=>{
     const open=$(id).getAttribute('aria-expanded')!=='true';
     setDriverOptions(open);
@@ -1495,7 +1507,7 @@ document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
   document.body.classList.toggle('driver-mode',mode==='driver');
   syncDriverLayout();
   if(mode==='driver'){
-    $('driverTools').open=phoneDriver.matches;
+    $('driverTools').open=false;
     setDriverOptions(phoneDriver.matches&&!route());
   }
   for(const id of ['master','driver','demo'])$(id).hidden=id!==mode;
