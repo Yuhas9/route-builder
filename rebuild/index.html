@@ -58,7 +58,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
 <section><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
-<button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="manageDemoRoutes">Manage Demo Routes</button>
+<button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="newRoute">New route</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
@@ -490,6 +490,9 @@ function refresh(){
   const names=new Map();
   for(const item of available)names.set(item.name.toLowerCase(),(names.get(item.name.toLowerCase())||0)+1);
   const labels=new Map();
+  const counts={residential:0,commercial:0,rolloff:0};
+  for(const item of routes)counts[lineForMode(item.mode)]++;
+  for(const option of $('businessLine').options)option.textContent=businessLines[option.value]+' ('+counts[option.value]+')';
   $('businessLine').value=activeLine;
   $('route').disabled=!available.length;
   $('routeBusinessLine').disabled=!r;
@@ -501,7 +504,7 @@ function refresh(){
     return new Option(label+(occurrence>1?' ('+occurrence+')':''),item.id);
   }));
   $('route').value=active||'';
-  $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes yet. Create or import one in Master.';
+  $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes here. '+(routes.length?routes.length+' routes in your other lines.':isDemo?'No routes have been approved for Demo yet.':'In Master, use Import old Master routes to bring over your cloud library.');
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
@@ -685,14 +688,34 @@ function fileInput(id,work){
     }
   };
 }
+async function appendImportedRoutes(incoming){
+  if(isDemo||!accountId)throw Error('Sign in to Master to import routes.');
+  const id=accountId,orderKey=accountKey(id,'order');
+  const db=await storage;
+  const fresh=await new Promise((resolve,reject)=>{
+    const tx=db.transaction('records','readwrite'),store=tx.objectStore('records');
+    const request=store.get(orderKey);
+    let added=[];
+    request.onsuccess=()=>{
+      const order=request.result||[],known=new Set(order);
+      added=incoming.filter(r=>{if(known.has(r.id))return false;known.add(r.id);return true;});
+      for(const r of added)store.put(r,accountKey(id,'route:'+r.id));
+      if(added.length)store.put([...known],orderKey);
+    };
+    tx.oncomplete=()=>resolve(added);
+    tx.onabort=()=>reject(tx.error||Error('Import canceled.'));
+    tx.onerror=()=>reject(tx.error);
+  });
+  if(accountId!==id)return [];
+  routes.push(...fresh);
+  return fresh;
+}
 fileInput('fileBackup',async(file,text)=>{
   const parsed=JSON.parse(text);
   if(!Array.isArray(parsed)||!parsed.length)throw Error('Choose a Route Builder library backup.');
-  const known=new Set(routes.map(r=>r.id)),fresh=[];
-  for(const raw of parsed){const r=normalize(raw);if(!known.has(r.id)){known.add(r.id);fresh.push(r);}}
+  const fresh=await appendImportedRoutes(parsed.map(normalize));
   if(!fresh.length){msg('All imported routes already exist on this device.');return;}
-  await write([...fresh.map(r=>['route:'+r.id,r]),['order',[...routes,...fresh].map(r=>r.id)]]);
-  routes.push(...fresh);select((fresh.findLast(r=>lineForMode(r.mode)===activeLine)||fresh.at(-1)).id);
+  select((fresh.findLast(r=>lineForMode(r.mode)===activeLine)||fresh.at(-1)).id);
   msg(fresh.length+' routes imported and saved on this device.');
 });
 fileInput('fileGpx',async(file,text)=>{
@@ -1305,7 +1328,7 @@ if(isDemo){
   $('legacyLogin').hidden=true;
   $('workspaceTitle').textContent='Route Builder Demo';
   $('demoNotice').hidden=false;
-  for(const id of ['manageDemoRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
+  for(const id of ['manageDemoRoutes','importCloudRoutes','import','newRoute','backup','replaceTrack','demoLoginLink'])$(id).hidden=true;
 }
 let publishedChoices=[];
 let publishingDemo=false;
@@ -1359,6 +1382,35 @@ function closeWorkspace(){
   resetView();
   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
 }
+let importingCloud=false;
+async function importOldMasterRoutes(){
+  if(isDemo||!accountId||!authClient||importingCloud)return;
+  const id=accountId,button=$('importCloudRoutes');
+  importingCloud=true;button.disabled=true;msg('Loading routes from old Master…');
+  try{
+    const {data,error}=await authClient.from('route_libraries').select('data').eq('user_id',id).maybeSingle();
+    if(accountId!==id)return;
+    if(error)throw error;
+    const saved=Array.isArray(data?.data)?data.data:[];
+    if(!saved.length){msg('No routes were found in old Master for this account. Check this device for a previous save or import a backup.');return;}
+    const incoming=[];
+    let skipped=0;
+    for(const item of saved){
+      try{incoming.push(normalize(item));}catch{skipped++;}
+    }
+    const fresh=await appendImportedRoutes(incoming);
+    if(accountId!==id)return;
+    if(!route()&&fresh.length)select((fresh.find(r=>lineForMode(r.mode)===activeLine)||fresh[0]).id);
+    else refresh();
+    const status=fresh.length?fresh.length+' '+(fresh.length===1?'route':'routes')+' imported from old Master.':incoming.length?'Those cloud routes are already on this device.':'No usable cloud routes were found.';
+    msg(status+(skipped?' '+skipped+' '+(skipped===1?'route was':'routes were')+' skipped because the saved data was invalid.':''));
+  }catch(error){
+    if(accountId===id)msg('Could not load old Master routes. '+(error.message||String(error)));
+  }finally{
+    importingCloud=false;button.disabled=false;
+  }
+}
+$('importCloudRoutes').onclick=importOldMasterRoutes;
 async function openAccount(user){
   if(!user?.id)throw Error('Sign in to open Route Builder.');
   if(isDemo){
@@ -1393,6 +1445,7 @@ async function openAccount(user){
   routeByLine=savedLineRoutes||{};
   select(routeForLine(activeLine,previous?.id||routeByLine[activeLine])?.id||null);
   if(routes.length)msg('Routes loaded from this device.');
+  else if(savedOrder===undefined&&$('migrateRoutes').hidden)void importOldMasterRoutes();
 }
 $('migrateRoutes').onclick=safe(async()=>{
   const id=accountId;
