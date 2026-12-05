@@ -29,15 +29,31 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 .stop[aria-current=true]{background:#38584f}
 .pin-complete{background:#70d49c}.pin-exception{background:#f59c83}
 @media(max-width:720px){body.driver-mode main{grid-template-columns:1fr;grid-template-rows:minmax(120px,49%) minmax(0,1fr)}.driver-controls button{font-size:13px}}
+.login-gate{height:100dvh;display:grid;grid-template:1fr / minmax(0,1fr);place-items:center;padding:20px;overflow:auto}
+.login-card{width:min(100%,390px);padding:22px;border:1px solid var(--line);border-radius:12px;background:#172d29}
+.login-card h1{margin:0 0 6px;font-size:23px}
+.login-card input{display:block;width:100%;margin:5px 0 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#102523;color:inherit}
+.login-card .actions{justify-content:space-between;margin-top:12px}
 </style>
 </head>
 <body>
-<div class="shell">
-<header><strong>Route Builder</strong><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
+<main id="loginGate" class="login-gate">
+<form id="loginForm" class="login-card">
+<h1>Route Builder</h1><p class="muted">Sign in with your Route Builder account.</p>
+<label>Email <input id="accountEmail" type="email" autocomplete="username" required></label>
+<label>Password <input id="accountPassword" type="password" autocomplete="current-password" required></label>
+<button type="submit" id="loginSubmit" class="primary" disabled>Sign in</button>
+<output id="loginStatus" class="status" role="status">Checking sign-in…</output>
+<div class="actions"><a class="demo-login" href="../demo.html">Demo sign-in</a><a class="demo-login" href="../?legacy=1">Old app</a></div>
+</form>
+</main>
+<div id="workspace" class="shell" hidden>
+<header><strong>Route Builder</strong><button id="signOut">Sign out</button><nav aria-label="Workspace"><button data-mode="master" aria-pressed="true">Master</button><button data-mode="driver" aria-pressed="false">Driver</button><button data-mode="demo" aria-pressed="false">Demo</button></nav></header>
 <main>
 <aside>
 <section><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output></section>
 <section id="master">
+<button id="migrateRoutes" hidden>Bring over routes saved on this device</button>
 <div class="actions"><button id="import" class="primary">Import routes</button><button id="backup">Export backup</button><button id="undoStopEdit" disabled>Undo stop edit</button></div>
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
@@ -78,6 +94,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
 <input id="fileTrack" type="file" hidden>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 /* V16: offline, recorded-track-only residential routing. No unrecorded road shortcuts. */
 (function(root){
@@ -244,7 +261,8 @@ const storage=new Promise((resolve,reject)=>{
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error);
 });
-async function read(key){
+let accountId=null;
+async function readRaw(key){
   const db=await storage;
   return new Promise((resolve,reject)=>{
     const request=db.transaction('records').objectStore('records').get(key);
@@ -252,17 +270,33 @@ async function read(key){
     request.onerror=()=>reject(request.error);
   });
 }
-async function write(entries,deletions=[]){
+async function writeRaw(entries,deletions=[],claim=false){
   const db=await storage;
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('records','readwrite');
     const store=tx.objectStore('records');
-    for(const [key,value] of entries) store.put(value,key);
-    for(const key of deletions) store.delete(key);
+    const apply=()=>{
+      for(const [key,value] of entries)store.put(value,key);
+      for(const key of deletions)store.delete(key);
+    };
+    if(claim){
+      const owner=store.get('previousRoutesOwner');
+      owner.onsuccess=()=>{if(owner.result){reject(Error('These device routes were already transferred.'));tx.abort();}else apply();};
+    }else apply();
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error||Error('Save canceled'));
     tx.onerror=()=>reject(tx.error);
   });
+}
+const accountKey=(id,key)=>'account:'+id+':'+key;
+function read(key){
+  if(!accountId)throw Error('Sign in to open saved routes.');
+  return readRaw(accountKey(accountId,key));
+}
+function write(entries,deletions=[]){
+  const id=accountId;
+  if(!id)throw Error('Sign in to save routes.');
+  return writeRaw(entries.map(([key,value])=>[accountKey(id,key),value]),deletions.map(key=>accountKey(id,key)));
 }
 const safe=(work)=>async(...args)=>{
   try{await work(...args)}catch(error){msg(error.message||String(error))}
@@ -1195,18 +1229,104 @@ $('filter').onchange=()=>{page=0;showList();drawPins();};
 $('prev').onclick=()=>{page--;showList()};
 $('nextPage').onclick=()=>{page++;showList()};
 refresh();
-safe(async()=>{
-  const [savedOrder,preferred]=await Promise.all([read('order'),read('activeRoute')]);
-  const order=savedOrder||[];
-  const loaded=await Promise.all(order.map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
+const authUrl="https://kjybascmkdxzfpkeache.supabase.co";
+const publicKey="sb_publishable_SERoskeMSXGyYVLY1t_ZcA_BrbqAQrC";
+let authClient;
+const loginMessage=text=>{$('loginStatus').textContent=text};
+function closeWorkspace(){
+  $('workspace').hidden=true;$('loginGate').hidden=false;
+  resetView();
+  document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+}
+async function openAccount(user){
+  if(!user?.id)throw Error('Sign in to open Route Builder.');
+  accountId=user.id;
+  const [savedOrder,preferred,previousOrder,previousOwner]=await Promise.all([read('order'),read('activeRoute'),readRaw('order'),readRaw('previousRoutesOwner')]);
+  const loaded=await Promise.all((savedOrder||[]).map(id=>Promise.all([read('route:'+id),read('run:'+id),read('stopUndo:'+id)])));
   routes=loaded.map(([r])=>r).filter(Boolean);
+  runs={};stopUndos.clear();
   for(const [r,run,undo] of loaded){
     if(!r)continue;
     if(run)runs[r.id]=run;
     if(undo)stopUndos.set(r.id,undo);
   }
+  $('migrateRoutes').hidden=!!previousOwner||!previousOrder?.length;
+  $('workspace').hidden=false;$('loginGate').hidden=true;
+  map?.invalidateSize();
   select(routes.find(r=>r.id===preferred)?.id||routes[0]?.id||null);
   if(routes.length)msg('Routes loaded from this device.');
+}
+$('migrateRoutes').onclick=safe(async()=>{
+  const id=accountId;
+  if(!id||!confirm('Bring the routes saved before sign-in was added into this account on this device?'))return;
+  const button=$('migrateRoutes');button.disabled=true;$('workspace').inert=true;
+  try{
+    const oldOrder=await readRaw('order')||[];
+    const [preferred,previous]=await Promise.all([
+      readRaw('activeRoute'),
+      Promise.all(oldOrder.map(key=>Promise.all([readRaw('route:'+key),readRaw('run:'+key),readRaw('stopUndo:'+key)])))
+    ]);
+    const entries=[],ids=new Set(routes.map(r=>r.id));
+    let carryActive=null,count=0;
+    for(const [r,run,undo] of previous){
+      if(!r)continue;
+      const duplicate=ids.has(r.id),routeId=duplicate?uid():r.id;
+      ids.add(routeId);count++;
+      if(r.id===preferred)carryActive=routeId;
+      entries.push([accountKey(id,'route:'+routeId),duplicate?{...r,id:routeId,name:r.name+' • Previous device save'}:r]);
+      if(run)entries.push([accountKey(id,'run:'+routeId),run]);
+      if(undo)entries.push([accountKey(id,'stopUndo:'+routeId),undo]);
+    }
+    if(!count)throw Error('No previous routes were found on this device.');
+    entries.push([accountKey(id,'order'),[...ids]],['previousRoutesOwner',id]);
+    if(carryActive)entries.push([accountKey(id,'activeRoute'),carryActive]);
+    await writeRaw(entries,['order','activeRoute',...oldOrder.flatMap(key=>['route:'+key,'run:'+key,'stopUndo:'+key])],true);
+    await openAccount({id});
+    msg(count+' routes brought over, including saved Driver progress.');
+  }finally{button.disabled=false;$('workspace').inert=false;}
+});
+$('loginForm').onsubmit=async event=>{
+  event.preventDefault();
+  if(!authClient)return;
+  const button=$('loginSubmit');button.disabled=true;loginMessage('Signing in…');
+  try{
+    const {data,error}=await authClient.auth.signInWithPassword({email:$('accountEmail').value.trim(),password:$('accountPassword').value});
+    if(error)throw error;
+    $('accountPassword').value='';
+    await openAccount(data.user);
+  }catch(error){loginMessage(error.message||String(error));}
+  finally{button.disabled=false;}
+};
+$('signOut').onclick=async()=>{
+  closeWorkspace();$('loginSubmit').disabled=true;loginMessage('Signing out…');
+  try{
+    const {error}=await authClient.auth.signOut({scope:'local'});
+    if(error)throw error;
+    accountId=null;location.reload();
+  }catch(error){
+    $('workspace').hidden=false;$('loginGate').hidden=true;
+    $('loginSubmit').disabled=false;
+    msg('Sign-out failed. '+(error.message||'Try again.'));
+  }
+};
+(async()=>{
+  try{
+    if(!window.supabase?.createClient)throw Error('Sign-in could not load. Reload when connected.');
+    authClient=window.supabase.createClient(authUrl,publicKey,{auth:{storageKey:'route-builder-rebuild-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    authClient.auth.onAuthStateChange((event,session)=>{
+      if(accountId&&(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&session?.user?.id!==accountId))){
+        closeWorkspace();accountId=null;location.reload();
+      }
+    });
+    const {data,error}=await authClient.auth.getSession();
+    if(error)throw error;
+    if(data.session){
+      const verified=await authClient.auth.getUser();
+      if(verified.error)throw verified.error;
+      await openAccount(verified.data.user);
+    }else loginMessage('');
+  }catch(error){loginMessage(error.message||String(error));}
+  finally{$('loginSubmit').disabled=!authClient;}
 })();
 </script>
 </body>
