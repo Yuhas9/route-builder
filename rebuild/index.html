@@ -119,7 +119,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <details><summary>Edit route</summary><div class="actions"><button id="rename">Rename</button><button id="remove">Delete</button><button id="replaceTrack">Replace track</button><button id="draw">Draw path</button><button id="exportGPX">Export GPX</button><button id="exportCSV">Export stops CSV</button></div>
 <label>Route line <select id="routeBusinessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select></label><button id="moveBusinessLine">Move route to line</button>
 <div id="drawPanel" hidden><p class="muted">Tap along the roads in driving order. Tap a road again where you drive back along it.</p><div class="actions"><button id="drawUndo">Undo point</button><button id="drawSave">Save drawn copy</button><button id="drawCancel">Cancel</button></div></div></details>
-<label for="sequenceTrack">Recorded track to sequence</label><select id="sequenceTrack"></select><label id="rebuildSequenceChoice" hidden><input id="rebuildSequence" type="checkbox"> Rebuild all stop numbers</label><div class="actions"><button id="sequence">Sequence from recorded track</button><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
+<label for="sequenceTrack">Recorded track to sequence</label><select id="sequenceTrack"></select><label id="rebuildSequenceChoice" hidden><input id="rebuildSequence" type="checkbox"> Rebuild all stop numbers</label><div class="actions"><button id="sequence">Sequence from recorded track</button><button id="restoreSequence">Restore order from backup</button><input id="sequenceBackup" type="file" accept=".json,application/json" hidden><button id="downloadStops">Download stop list PDF</button><button id="review">Review next flagged stop</button><button id="confirmAll">Make remaining stops permanent</button><button id="addStop">Add customer stop</button></div>
 <details><summary>Route time estimate</summary><label>Average driving speed (mph) <input id="estimateSpeed" type="number" min="1" max="70" value="15"></label><label>Seconds per pickup <input id="estimatePickup" type="number" min="0" max="600" value="15"></label><label>Extra minutes (dump, breaks, delays) <input id="estimateExtra" type="number" min="0" value="0"></label><output id="estimate"></output></details>
 <div id="passReview" hidden></div>
 <div id="stopEditor" hidden><p id="editStopLabel"></p><div class="actions"><label>Stop number <input id="moveNumber" type="number" min="1" style="width:7em"></label><button id="move">Move stop</button><button id="confirmStop">Confirm pickup</button><button id="editAddress">Edit address</button><button id="reviewStop">Review this stop</button><button id="movePin">Place pin on map</button><label>Pickup side <select id="pickupSide"><option value="right">Right</option><option value="opposite">Left</option><option value="either">Either</option><option value="both">Both sides on one pass</option></select></label><button id="excludeStop">Exclude stop</button></div></div>
@@ -583,7 +583,7 @@ function refresh(){
   $('driverRoutePicker').setAttribute('aria-label',r?'Choose route. Current route: '+r.name:'Choose route');
   $('driverFindRoutes').hidden=routes.length>0||isDemo;
   $('summary').textContent=r?r.points.length.toLocaleString()+' track points · '+r.stops.length.toLocaleString()+' stops · '+r.stops.filter(reviewFlag).length+' need review':'No '+businessLines[activeLine]+' routes here. '+(routes.length?routes.length+' routes in your other lines.':isDemo?'No routes have been approved for Demo yet.':'In Master, use Import old Master routes to bring over your cloud library.');
-  for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','review','confirmAll','addStop'])$(id).disabled=!r;
+  for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','restoreSequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
   if(mode==='master')updateSequenceTracks(r);
@@ -1229,6 +1229,74 @@ $('sequence').onclick=safe(async()=>{
   await saveRoute(sequenced,{open:newVersion,message:message+' '+count+' confirmed pickups need their pass reviewed.'});
   $('rebuildSequence').checked=false;
 });
+
+function restoreSavedSequence(currentRoute, backup){
+  const points=backup.points;
+  if(lineForMode(backup.mode)!==lineForMode(currentRoute.mode)||backup.rbSequenceKind!=='recorded'||points.length<2){
+    throw Error('Choose a recorded-sequence backup for this line of business.');
+  }
+  const key=stop=>String(stop.address||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const ids=new Map(backup.stops.map(stop=>[stop.id,stop]));
+  const addresses=new Map();
+  for(const stop of backup.stops){
+    const address=key(stop);
+    if(address)addresses.set(address,addresses.has(address)?null:stop);
+  }
+  const byBackupStop=new Map(), unmatched=[];
+  for(const stop of currentRoute.stops){
+    const byAddress=addresses.get(key(stop));
+    const source=ids.get(stop.id)||
+      (byAddress&&valid(pin(stop))&&valid(pin(byAddress))&&dist(pin(stop),pin(byAddress))<=5?byAddress:null);
+    if(!source||byBackupStop.has(source)){
+      unmatched.push(stop);
+      continue;
+    }
+    byBackupStop.set(source,stop);
+  }
+  if(!byBackupStop.size||byBackupStop.size/currentRoute.stops.length<0.9){
+    throw Error('This backup does not match enough of the selected route’s stops.');
+  }
+  function restoreStop(stop,source){
+    const restored={...stop};
+    delete restored.rb20Pass;
+    delete restored.gpxSequence;
+    delete restored.rbNeedsResequence;
+    const samePin=source&&stop.lat===source.lat&&stop.lon===source.lon&&key(stop)===key(source);
+    if(samePin&&pickupSide(currentRoute,stop)===pickupSide(backup,source)){
+      restored.gpxSequence=source.gpxSequence;
+      restored.streetOrderReview=!!source.streetOrderReview;
+      restored.rbMatchReason=source.rbMatchReason;
+      if(source.rb20Pass&&stop.address===source.address)restored.rb20Pass=source.rb20Pass;
+    }else{
+      restored.streetOrderReview=pickup(stop);
+      restored.rbMatchReason='Current stop needs a pass reviewed against the restored recording.';
+    }
+    return restored;
+  }
+  const stops=backup.stops.filter(source=>byBackupStop.has(source)).map(source=>restoreStop(byBackupStop.get(source),source));
+  stops.push(...unmatched.map(stop=>restoreStop(stop)));
+  const restored={...currentRoute,points,rbRecordedPoints:points,stops,rbSequenceKind:'recorded',manualOrderActive:true,rbRebuildSequenced:true,rbPathStale:false};
+  delete restored.firstPickupIndex;
+  delete restored.dumpMarkers;
+  if(Number.isInteger(backup.firstPickupIndex))restored.firstPickupIndex=backup.firstPickupIndex;
+  if(Array.isArray(backup.dumpMarkers))restored.dumpMarkers=backup.dumpMarkers;
+  return restored;
+}
+$('restoreSequence').onclick=()=>$('sequenceBackup').click();
+$('sequenceBackup').onchange=safe(async event=>{
+  const input=event.currentTarget,file=input.files[0],r=route();
+  input.value='';
+  if(!file||!r?.stops.length)return;
+  const data=JSON.parse(await file.text());
+  const items=Array.isArray(data)?data:Array.isArray(data?.routes)?data.routes:[data];
+  if(items.length!==1)throw Error('Choose a JSON backup containing one recorded route.');
+  const restored=restoreSavedSequence(r,normalize(items[0]));
+  if(route()!==r||routeWrites.has(r.id))throw Error('Route changed while reading the backup. Try again.');
+  restored.id=uid();
+  restored.name=r.name+' • Restored order';
+  await saveRoute(restored,{open:true,message:'Restored the saved stop order and recording for '+restored.stops.length.toLocaleString()+' current stops.'});
+});
+
 function clearReview(){
   reviewOptions=[];$('passReview').hidden=true;$('passReview').replaceChildren();passLine?.setLatLngs([]);
 }
