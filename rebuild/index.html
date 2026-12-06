@@ -168,8 +168,8 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <output id="demoApprovalStatus" class="status" role="status"></output>
 <div class="actions"><button id="publishDemo" class="primary" disabled>Update Demo Routes</button><form method="dialog"><button id="closeDemoApproval">Close</button></form></div>
 </dialog>
-<dialog id="importDialog"><h2>Import routes</h2><p id="importLine" class="muted"></p><p class="muted">A backup adds routes by ID. An existing route with the same ID stays on this device. GPX creates a new route. CSV adds addresses to the selected route.</p>
-<label>Route Builder backup <input id="fileBackup" type="file"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
+<dialog id="importDialog"><h2>Import routes</h2><p id="importLine" class="muted"></p><p class="muted">A backup adds missing routes by default. To copy another device’s full route list, select Replace this device’s route list before choosing its backup.</p>
+<label><input id="replaceDeviceRoutes" type="checkbox"> Replace this device’s route list</label><label>Route Builder backup <input id="fileBackup" type="file" accept=".json,application/json"></label><label>GPX track and waypoints <input id="fileGpx" type="file"></label><label>Customer CSV <input id="fileCsv" type="file"></label>
 <output id="importError" class="warning" role="alert"></output><form method="dialog"><button>Done</button></form></dialog>
 <input id="fileTrack" type="file" hidden>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -794,10 +794,41 @@ async function appendImportedRoutes(incoming){
   routes.push(...fresh);
   return fresh;
 }
+async function replaceDeviceRoutes(incoming){
+  const owner=accountId;
+  if(isDemo||!owner)throw Error('Sign in to Master to replace routes.');
+  const newIds=new Set(incoming.map(r=>r.id));
+  if(newIds.size!==incoming.length)throw Error('The backup has duplicate route IDs.');
+  if(routeWrites.size)throw Error('A route is still saving. Try again.');
+  if(!confirm('Replace this device’s route list with all '+incoming.length+' routes from the backup? Local Driver progress will restart.'))return;
+  const previous=routes;
+  const ids=new Set([...previous.map(r=>r.id),...newIds]);
+  const entries=[['order',[...newIds]],...incoming.map(r=>['route:'+r.id,r])];
+  const deletions=[...previous.filter(r=>!newIds.has(r.id)).map(r=>'route:'+r.id)];
+  for(const id of ids){
+    routeWrites.add(id);
+    deletions.push('run:'+id,'stopUndo:'+id);
+  }
+  try{
+    await write(entries,deletions);
+    if(accountId!==owner)return;
+    routes=incoming;
+    runs={};
+    stopUndos.clear();
+    routeByLine={};
+    select(routeForLine(activeLine,active)?.id||incoming[0].id);
+    $('replaceDeviceRoutes').checked=false;
+    msg(incoming.length+' routes copied from the backup to this device.');
+  }finally{
+    for(const id of ids)routeWrites.delete(id);
+  }
+}
 fileInput('fileBackup',async(file,text)=>{
   const parsed=JSON.parse(text);
   if(!Array.isArray(parsed)||!parsed.length)throw Error('Choose a Route Builder library backup.');
-  const fresh=await appendImportedRoutes(parsed.map(normalize));
+  const incoming=parsed.map(normalize);
+  if($('replaceDeviceRoutes').checked)return replaceDeviceRoutes(incoming);
+  const fresh=await appendImportedRoutes(incoming);
   if(!fresh.length){msg('All imported routes already exist on this device.');return;}
   select((fresh.findLast(r=>lineForMode(r.mode)===activeLine)||fresh.at(-1)).id);
   msg(fresh.length+' routes imported and saved on this device.');
