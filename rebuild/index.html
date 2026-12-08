@@ -1673,7 +1673,7 @@ function scanChunks(pts,baseIndex=0){
    if(to>from+1 && (to-from>=240 || b-a>.012 || d-c>.012))break;
    minLat=a;maxLat=b;minLon=c;maxLon=d;to++;
   }
-  chunks.push({points:pts.slice(from,to),startIndex:baseIndex+from,bounds:[minLon-.00055,minLat-.00055,maxLon+.00055,maxLat+.00055]});
+  chunks.push({points:pts.slice(from,to),startIndex:baseIndex+from,bounds:[minLon-.001,minLat-.0007,maxLon+.001,maxLat+.0007]});
   from=to-1;
  }
  return chunks;
@@ -1693,17 +1693,22 @@ function addressFromFeature(feature){
   const street=String(a.pstr_fulnam||'').trim();
   return {number,street,point,full:[number,street].filter(Boolean).join(' ')};
 }
-function nearestScanPass(point,chunk){
-  let best=null;
+function preferScanPass(best,pass){
+  return !best||pass.meters<best.meters||(pass.meters===best.meters&&pass.seq<best.seq)?pass:best;
+}
+
+function scanAddressPasses(point,chunk){
+  let nearest=null,right=null;
   for(let i=1;i<chunk.points.length;i++){
     const a=chunk.points[i-1],b=chunk.points[i],length=dist(a,b);
     if(length<.2||length>250)continue;
     const q=projection(point,a,b);
-    if(q.meters>45||Math.sqrt(Math.max(0,q.meters**2-q.side**2))>8)continue;
-    const seq=chunk.startIndex+i-1+q.t;
-    if(!best||q.meters<best.meters-1||(Math.abs(q.meters-best.meters)<1&&q.side<=-1&&best.side>-1))best={...q,seq};
+    if(q.meters>75||Math.sqrt(Math.max(0,q.meters**2-q.side**2))>8)continue;
+    const pass={...q,seq:chunk.startIndex+i-1+q.t};
+    nearest=preferScanPass(nearest,pass);
+    if(pass.side<=-1)right=preferScanPass(right,pass);
   }
-  return best;
+  return {nearest,right};
 }
 $('scanAddresses').onclick=safe(async()=>{
   const r=route(),points=savedRecordedTrack(r);
@@ -1730,22 +1735,27 @@ $('scanAddresses').onclick=safe(async()=>{
         for(const feature of data.features){
           const {number,street,point,full}=addressFromFeature(feature);
           if(!number||!street||!valid(point)||existing.has(key(full)))continue;
-          const pass=nearestScanPass(point,chunk);
-          if(!pass)continue;
+          const {nearest,right}=scanAddressPasses(point,chunk);
+          if(!nearest)continue;
           const prior=candidates.get(key(full));
-          if(!prior||pass.meters<prior.pass.meters)candidates.set(key(full),{point,full,pass,right:pass.side<=-1});
-          else if(pass.side<=-1&&Math.abs(pass.meters-prior.pass.meters)<1)prior.right=true;
+          candidates.set(key(full),{
+            nearest:preferScanPass(prior?.nearest,nearest),
+            right:right?preferScanPass(prior?.right,{...right,point,full}):prior?.right
+          });
         }
         if(!data.exceededTransferLimit)break;
         if(offset>=3500||!data.features.length)throw Error('Too many address points in a section. Try a shorter recording.');
       }
     }
     if(route()!==r||owner!==accountId||routeWrites.has(r.id))throw Error('Route changed during the scan. Run it again on the selected route.');
-    const found=[...candidates.values()].filter(x=>x.right).sort((a,b)=>a.pass.seq-b.pass.seq);
+    const found=[...candidates.values()]
+      .filter(({nearest,right})=>right&&right.meters<=nearest.meters+15)
+      .map(({right})=>right)
+      .sort((a,b)=>a.seq-b.seq);
     if(!found.length){msg('No new right-side address candidates found.');return;}
-    const stops=found.map(({point,full,pass})=>({
+    const stops=found.map(({point,full,seq})=>({
       id:uid(),lat:point[0],lon:point[1],address:full,pickupMode:'right',serviceState:'candidate',
-      status:'Pending',streetOrderReview:true,gpxSequence:points===r.points||!r.stops.length?pass.seq:undefined,
+      status:'Pending',streetOrderReview:true,gpxSequence:points===r.points||!r.stops.length?seq:undefined,
       rbNeedsResequence:true,rbMatchReason:'Found near the right side of the GPS recording. Confirm the address and pickup.'
     }));
     const scanned=r.stops.length?{...r,stops:[...r.stops,...stops]}:{
