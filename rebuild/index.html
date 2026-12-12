@@ -111,7 +111,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <main>
 <aside id="driverOptions"><div class="phone-driver"><div id="driverOptionsTop"><h2>Driver options</h2><button id="driverOptionsClose" type="button">Back to map</button></div><div class="actions"><button id="driverFit">Fit route</button><button id="driverSatellite">Satellite</button><button id="driverHouses">House numbers</button></div></div>
 <p id="demoNotice" class="muted" hidden>Demo edits and Driver progress reset when you reload or sign out.</p>
-<section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output><button id="driverFindRoutes" class="phone-driver" type="button" hidden>Open Master to load routes</button></section>
+<section id="routeSettings"><label for="businessLine">Line of business</label><select id="businessLine"><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="rolloff">Roll-Off</option></select><label for="route">Route</label><select id="route"></select><div class="actions"><button id="runGpx" class="primary" type="button" disabled>Run GPX</button></div><p id="summary" class="track-key muted"></p><p id="routeReadiness" class="muted" hidden></p><output id="status" class="status" role="status"></output><button id="driverFindRoutes" class="phone-driver" type="button" hidden>Open Master to load routes</button></section>
 <div id="driverToolHome"></div>
 <section id="master">
 <button id="migrateRoutes" hidden>Bring over routes saved on this device</button><button id="importCloudRoutes">Import old Master routes</button><button id="manageRoutes">Manage routes</button><button id="manageDemoRoutes">Manage Demo Routes</button>
@@ -587,6 +587,8 @@ function refresh(){
   for(const id of ['rename','remove','replaceTrack','draw','exportGPX','exportCSV','sequence','restoreSequence','review','confirmAll','addStop'])$(id).disabled=!r;
   updateDriver();
   $('play').disabled=!r||r.points.length<2;
+  $('runGpx').disabled=$('play').disabled;
+  $('runGpx').hidden=mode==='demo';
   if(mode==='master')updateSequenceTracks(r);
   $('scanAddresses').disabled=!!addressScan||r?.mode!=='residential'||savedRecordedTrack(r).length<2;
   $('manageRoutes').disabled=!routes.length;
@@ -1536,6 +1538,19 @@ $('play').onclick=()=>{
   if(frame){halt();return;}
   if(playback>=pathDistance.at(-1))demoPosition(0);
   $('play').textContent='Pause';frame=requestAnimationFrame(demoTick);
+};
+$('runGpx').onclick=()=>{
+  if($('runGpx').disabled)return;
+  document.querySelector('[data-mode="demo"]').click();
+  // Rebuild distances from the current track in case it was edited after selection.
+  const points=route().points;
+  pathDistance=points.reduce((distances,point,index)=>{
+    distances.push(index?distances[index-1]+dist(points[index-1],point):0);
+    return distances;
+  },[]);
+  if(!pathDistance.at(-1)){msg('This GPX track has no distance to replay.');return;}
+  demoPosition(0);
+  $('play').click();
 };
 $('seek').oninput=e=>demoPosition(Number(e.target.value)/1000*(pathDistance.at(-1)||0));
 $('restart').onclick=()=>{halt();demoPosition(0);};
