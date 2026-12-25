@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Route Builder">
+<link id="appManifest" rel="manifest" href="./manifest.webmanifest">
+<script>
+if(new URLSearchParams(location.search).get('demo')==='1'){
+  document.getElementById('appManifest').href='./demo.webmanifest';
+  document.querySelector('meta[name="apple-mobile-web-app-title"]').content='Route Demo';
+}
+</script>
 <link rel="apple-touch-icon" href="../route-icon.png">
 <meta name="theme-color" content="#102b3d">
 <title>Route Builder</title>
@@ -93,6 +102,14 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
   body.driver-mode header{grid-column:1/-1}
   body.driver-mode #driver{border-radius:16px 0 0 0;margin:0;overflow:auto}
 }
+#simControls{margin:0 0 8px;padding:6px 8px;border-radius:10px;background:#e1f0ff;color:#132f45}
+#simControls .actions{display:flex;flex-wrap:wrap;gap:5px}
+#simControls button,#simControls select{min-height:36px;padding:5px 10px;background:#fff;color:#132f45;border-color:#aac3d7;font-weight:650;font-size:14px}
+#simControls #simPlay{background:#1b5b92;color:#fff;border-color:#1b5b92}
+#simControls label{display:flex;gap:5px;align-items:center;font-size:13px}
+#simControls input[type=range]{width:100%;height:18px;margin:5px 0 0;accent-color:#1b5b92}
+#simStatus{display:block;color:#38566d;font-size:12px;margin:0}
+body.simulation-mode #driverTools{display:none}
 </style>
 </head>
 <body>
@@ -103,7 +120,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 <label>Password <input id="accountPassword" type="password" autocomplete="current-password" required></label>
 <button type="submit" id="loginSubmit" class="primary" disabled>Sign in</button>
 <output id="loginStatus" class="status" role="status">Checking sign-in…</output>
-<div class="actions"><a class="demo-login" id="alternateLogin" href="../demo.html">Demo sign-in</a><a class="demo-login" id="legacyLogin" href="../?legacy=1">Old app</a></div>
+<div class="actions"><a class="demo-login" id="alternateLogin" href="./?demo=1">Demo sign-in</a><a class="demo-login" id="legacyLogin" href="../?legacy=1">Old app</a></div>
 </form>
 </main>
 <div id="workspace" class="shell" hidden>
@@ -126,7 +143,7 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </section>
 <section id="demo" hidden>
 <h2>Recorded track playback</h2>
-<p id="demoLoginLink"><a class="demo-login" href="../demo.html">Demo sign-in</a></p>
+<p id="demoLoginLink"><a class="demo-login" href="./?demo=1">Demo sign-in</a></p>
 <div class="actions"><button id="play" class="primary">Play</button><button id="restart">Restart</button><label>Speed <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label></div>
 <label for="seek">Position on track</label><input id="seek" type="range" min="0" max="1000" value="0"><p id="demoStatus" class="muted"></p><p id="demoPickups" class="muted"></p>
 </section>
@@ -143,6 +160,10 @@ body.driver-mode main{grid-template-columns:minmax(300px,40%) minmax(0,1fr)}
 </main>
 <section id="driver" aria-label="Driver controls" hidden>
 <h2 id="next">Next stop</h2><div class="phone-driver" aria-live="polite"><p id="driverStopMeta"></p><h2 id="driverStopAddress"></h2></div>
+<div id="simControls" hidden>
+<div class="actions"><button id="simPlay" type="button">Pause</button><label>Speed <select id="simSpeed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option><option value="30">30×</option></select></label><button id="simRestart" type="button">Restart</button><button id="simExit" type="button">Exit demo</button></div>
+<label>Seek <input id="simSeek" type="range" min="0" max="1000" value="0" aria-label="Skip to position on recorded track"></label><output id="simStatus" aria-live="off"></output>
+</div>
 <div class="driver-controls"><button id="driverPrev">‹ Previous</button><button id="complete" class="primary">✓ Complete</button><button id="notOut">× Not Out</button><button id="driverMore" class="phone-driver" aria-expanded="false" aria-controls="driverOptions">More</button><button id="driverNext">Next ›</button></div>
 <p id="runCounts" class="muted"></p>
 <div id="driverToolDock"><details id="driverTools"><summary>Driver tools</summary>
@@ -406,7 +427,7 @@ const stopUndos=new Map(),routeWrites=new Set();
 const stopMetadata=['manualOrderActive','rbFirstStopId','rbLastStopId','rbSequenceKind','rbRebuildSequenced'];
 const selectedPins=new Set();
 let pdfDownloading=false;
-let driverLocation=null,driverGpsError=false;
+let driverLocation=null,driverGpsError=false,simulation=null;
 let playback=0,frame=0,lastFrame=0,pathDistance=[],demoSchedule=[],truck=null,watch=null,lastFix=null,parkedAt=0,leftAt=0,armedStop=null,approachedAt=0;
 let map,street,satellite,line,pins,drawing,passLine,addressLayer;
 let addressScan=null;
@@ -444,8 +465,12 @@ if(typeof L!=='undefined'){
 function route(){return routes.find(r=>r.id===active)}
 function fit(){if(map&&line.getBounds().isValid())map.fitBounds(line.getBounds(),{padding:[18,18],maxZoom:17})}
 function rows(){return (route()?.stops||[]).map((stop,i)=>({stop,i}));}
-function state(s){return runs[active]?.marks?.[s.id]||'Pending'}
+function state(s){return (simulation?simulation.marks:runs[active]?.marks)?.[s.id]||'Pending'}
 function nextStop(){
+  if(simulation){
+    return simulation.schedule.slice(simulation.cursor).find(item=>state(item.stop)==='Pending')?.stop||
+      route()?.stops.find(s=>pickup(s)&&state(s)==='Pending'&&!simulation.matched.has(s.id));
+  }
   const stops=route()?.stops||[],start=stops.findIndex(s=>s.id===runs[active]?.start);
   return stops.slice(Math.max(0,start)).find(s=>pickup(s)&&state(s)==='Pending');
 }
@@ -612,7 +637,7 @@ function updateDriver(){
   for(const id of ['complete','notOut','blocked','skip'])$(id).disabled=!stop||state(stop)!=='Pending';
   $('driverPrev').disabled=index<1;
   $('driverNext').disabled=index<0||index>=stops.length-1;
-  $('reportCsv').disabled=!stops.length;
+  $('reportCsv').disabled=!stops.length||!!simulation;
   $('next').textContent=stop?'Stop '+(r.stops.indexOf(stop)+1)+' · '+(stop.address||'Unnamed stop')+' · '+state(stop)+(reviewFlag(stop)?' · Check pass':''):'No pending confirmed pickups';
   const counts=Object.fromEntries(driverStatuses.map(status=>[status,0]));
   for(const s of stops)counts[state(s)]++;
@@ -658,7 +683,8 @@ function showEstimate(){
   $('estimate').textContent=miles.toFixed(1)+' miles · '+stops+' confirmed pickups · about '+Math.floor(minutes/60)+' hr '+minutes%60+' min';
 }
 function resetView(){
-  halt();playback=0;$('seek').value=0;$('demoStatus').textContent='';$('demoPickups').textContent='';
+  const restoreFollow=simulation?.previousFollow;
+  halt();simulation=null;if(restoreFollow!==undefined){$('follow').checked=restoreFollow;$('follow').dispatchEvent(new Event('change'));}document.body.classList.remove('simulation-mode');$('simControls').hidden=true;$('gps').disabled=false;playback=0;$('seek').value=0;$('demoStatus').textContent='';$('demoPickups').textContent='';
   if(truck){truck.remove();truck=null;}
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   watch=null;driverLocation=null;driverGpsError=false;$('gps').textContent='Start GPS';$('gpsStatus').textContent='';clearMotion();
@@ -1414,6 +1440,12 @@ $('review').onclick=()=>{
 };
 let marking=false;
 async function mark(value,expected=nextStop(),manual=false){
+  if(simulation){
+    if(expected&&state(expected)==='Pending'){
+      simulation.marks[expected.id]=value;selected=null;updateDriver();showList();drawPins();updateSimStatus();
+    }
+    return;
+  }
   if(marking||!expected||expected!==(manual?driverStop():nextStop())||state(expected)!=='Pending')return;
   marking=true;
   const id=active,old=runs[id]||{marks:{},history:[]};
@@ -1470,6 +1502,7 @@ $('startAt').onclick=safe(async()=>{
 $('resetStart').onclick=safe(()=>setStart(active,null));
 $('auto').onchange=clearMotion;
 async function locationFix(fix){
+  if(simulation)return;
   const p=[fix.coords.latitude,fix.coords.longitude],now=fix.timestamp;
   driverGpsError=false;
   driverLocation=fix.coords.accuracy<=30?p:null;
@@ -1506,6 +1539,7 @@ async function locationFix(fix){
   if(leftAt&&now-leftAt>=2300&&distance>=14&&alignment>=.57)await mark('Complete',s);
 }
 $('gps').onclick=()=>{
+  if(simulation)return;
   if(watch!==null){
     navigator.geolocation.clearWatch(watch);watch=null;driverLocation=null;driverGpsError=false;clearMotion();$('gps').textContent='Start GPS';$('gpsStatus').textContent='GPS stopped.';updateDriverGuidance();return;
   }
@@ -1513,7 +1547,7 @@ $('gps').onclick=()=>{
   watch=navigator.geolocation.watchPosition(safe(locationFix),err=>{driverLocation=null;driverGpsError=true;$('gpsStatus').textContent=err.message;updateDriverGuidance();},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
   driverGpsError=false;$('gps').textContent='Stop GPS';$('gpsStatus').textContent='Waiting for location…';updateDriverGuidance();
 };
-function halt(){cancelAnimationFrame(frame);frame=0;lastFrame=0;$('play').textContent='Play'}
+function halt(){cancelAnimationFrame(frame);frame=0;lastFrame=0;$('play').textContent='Play';$('simPlay').textContent='Play'}
 function demoPosition(position){
   const points=route()?.points||[],total=pathDistance.at(-1)||0;
   if(!points.length||!total)return;
@@ -1522,7 +1556,10 @@ function demoPosition(position){
   while(lo+1<hi){const m=(lo+hi)>>1;if(pathDistance[m]<=playback)lo=m;else hi=m;}
   const f=(playback-pathDistance[lo])/(pathDistance[hi]-pathDistance[lo]||1);
   const a=points[lo],b=points[hi];
-  placeTruck([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])]);
+  const point=[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])];
+  if(simulation)driverLocation=point;
+  placeTruck(point);
+  if(simulation)advanceSimulation(playback);
   $('seek').value=Math.round(playback/total*1000);
   $('demoStatus').textContent=(playback/1609.344).toFixed(2)+' / '+(total/1609.344).toFixed(2)+' miles';
   let first=0,last=demoSchedule.length;
@@ -1530,33 +1567,88 @@ function demoPosition(position){
   $('demoPickups').textContent=first+' of '+demoSchedule.length+' matched pickup locations passed in preview';
 }
 function demoTick(now){
-  if(lastFrame)demoPosition(playback+Math.min(now-lastFrame,250)/1000*5*Number($('speed').value));
+  if(simulation&&lastFrame&&now-lastFrame<80){frame=requestAnimationFrame(demoTick);return;}
+  if(lastFrame)demoPosition(playback+Math.min(now-lastFrame,250)/1000*5*Number($(simulation?'simSpeed':'speed').value));
   lastFrame=now;
-  if(playback>=pathDistance.at(-1))halt();else frame=requestAnimationFrame(demoTick);
+  if(playback>=pathDistance.at(-1)){halt();if(simulation)updateDriverGuidance();}else frame=requestAnimationFrame(demoTick);
 }
 $('play').onclick=()=>{
   if(frame){halt();return;}
   if(playback>=pathDistance.at(-1))demoPosition(0);
   $('play').textContent='Pause';frame=requestAnimationFrame(demoTick);
 };
-$('runGpx').onclick=()=>{
-  if($('runGpx').disabled)return;
-  document.querySelector('[data-mode="demo"]').click();
-  // Rebuild distances from the current track in case it was edited after selection.
-  const points=route().points;
-  pathDistance=points.reduce((distances,point,index)=>{
-    distances.push(index?distances[index-1]+dist(points[index-1],point):0);
+function updateSimStatus(){
+  if(!simulation)return;
+  const count=simulation.schedule.filter(item=>state(item.stop)==='Complete').length;
+  const remaining=route().stops.filter(s=>pickup(s)&&!simulation.matched.has(s.id)&&state(s)==='Pending').length;
+  const total=pathDistance.at(-1)||0;
+  $('simSeek').value=total?Math.round(playback/total*1000):0;
+  $('simStatus').textContent='DEMO · '+count.toLocaleString()+'/'+simulation.schedule.length.toLocaleString()+' recorded pickups complete · '+(playback/1609.344).toFixed(1)+' mi'+(remaining?' · '+remaining+' manual review':'');
+}
+function advanceSimulation(position){
+  if(!simulation)return;
+  let changed=false;
+  while(simulation.cursor<simulation.schedule.length&&simulation.schedule[simulation.cursor].distance<=position+.001){
+    const {stop}=simulation.schedule[simulation.cursor++];
+    if(state(stop)==='Pending'){simulation.marks[stop.id]='Complete';changed=true;}
+  }
+  if(changed){selected=null;updateDriver();showList();drawPins();}
+  updateSimStatus();
+}
+function rebuildSimulationAt(position){
+  if(!simulation)return;
+  simulation.marks={};simulation.cursor=0;selected=null;
+  demoPosition(position);updateDriver();showList();drawPins();
+}
+function toggleSimulation(){
+  if(!simulation)return;
+  if(frame){halt();updateDriverGuidance();return;}
+  if(playback>=pathDistance.at(-1))rebuildSimulationAt(0);
+  $('simPlay').textContent='Pause';frame=requestAnimationFrame(demoTick);updateDriverGuidance();
+}
+function startSimulation(){
+  const r=route();
+  if(!r||r.points.length<2){msg('Choose a route with a recorded GPX track.');return;}
+  if(mode!=='driver')document.querySelector('[data-mode="driver"]').click();
+  else resetView();
+  pathDistance=r.points.reduce((distances,point,index)=>{
+    distances.push(index?distances[index-1]+dist(r.points[index-1],point):0);
     return distances;
   },[]);
   if(!pathDistance.at(-1)){msg('This GPX track has no distance to replay.');return;}
-  demoPosition(0);
-  $('play').click();
+  const schedule=r.stops.flatMap(stop=>{
+    if(!pickup(stop)||reviewFlag(stop))return [];
+    const pass=recordedPass(r,stop);
+    if(!pass)return [];
+    const distance=pathDistance[pass.i]+(pathDistance[pass.i+1]-pathDistance[pass.i])*pass.q.t;
+    return Number.isFinite(distance)?[{stop,distance}]:[];
+  }).sort((a,b)=>a.distance-b.distance);
+  simulation={schedule,matched:new Set(schedule.map(item=>item.stop.id)),marks:{},cursor:0,previousFollow:$('follow').checked};
+  document.body.classList.add('simulation-mode');$('simControls').hidden=false;$('gps').disabled=true;
+  $('follow').checked=true;$('follow').dispatchEvent(new Event('change'));
+  setDriverOptions(false);setDriverMenu(false);
+  refresh();map?.invalidateSize();rebuildSimulationAt(0);centerDriverMap();toggleSimulation();
+}
+$('runGpx').onclick=startSimulation;
+$('simPlay').onclick=toggleSimulation;
+$('simRestart').onclick=()=>{halt();rebuildSimulationAt(0);toggleSimulation();};
+$('simSeek').oninput=e=>{if(simulation)rebuildSimulationAt(Number(e.target.value)/1000*(pathDistance.at(-1)||0));};
+$('simExit').onclick=()=>{
+  if(!simulation)return;
+  const follow=simulation.previousFollow;
+  resetView();$('follow').checked=follow;$('follow').dispatchEvent(new Event('change'));
+  refresh();centerDriverMap();msg('Demo ended. Real Driver progress is unchanged.');
 };
 $('seek').oninput=e=>demoPosition(Number(e.target.value)/1000*(pathDistance.at(-1)||0));
 $('restart').onclick=()=>{halt();demoPosition(0);};
 const phoneDriver=matchMedia('(max-width:720px), (max-width:950px) and (max-height:500px) and (pointer:coarse)');
 function updateDriverGuidance(){
   const r=route(),stop=driverStop(),pass=r&&stop&&!reviewFlag(stop)?recordedPass(r,stop):null;
+  if(simulation){
+    $('driverGuidanceTitle').textContent=playback>=pathDistance.at(-1)?'Demo track finished':stop?'Simulated route · next pickup':'Simulated route · no pending pickups';
+    $('driverGuidanceStatus').textContent='GPX demo · real GPS off · no live pickups recorded';
+    return;
+  }
   const gps=driverGpsError?'GPS unavailable':watch===null?'GPS off':driverLocation?'GPS on':'Waiting for accurate GPS';
   const target=pass?[pass.a[0]+(pass.b[0]-pass.a[0])*pass.q.t,pass.a[1]+(pass.b[1]-pass.a[1])*pass.q.t]:null;
   const miles=driverLocation&&target?dist(driverLocation,target)/1609.344:null;
@@ -1608,7 +1700,7 @@ $('driverFollow').onclick=()=>{
   $('follow').dispatchEvent(new Event('change'));
   if($('follow').checked){
     centerDriverMap();
-    if(watch===null)$('gps').click();
+    if(watch===null&&!simulation)$('gps').click();
   }
 };
 $('follow').addEventListener('change',()=>$('driverFollow').setAttribute('aria-pressed',String($('follow').checked)));
@@ -1626,6 +1718,7 @@ if(window.ResizeObserver){
 }
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
   setDriverMenu(false);
+  if(button.dataset.mode==='demo'&&route()?.points.length>1){startSimulation();return;}
   if(mode===button.dataset.mode)return;
   resetView();mode=button.dataset.mode;
   document.body.classList.toggle('driver-mode',mode==='driver');
@@ -1862,7 +1955,7 @@ if(isDemo){
   $('loginIntro').textContent='Sign in with the separate demo account to use approved routes.';
   $('loginSubmit').textContent='Sign in to Demo';
   $('alternateLogin').textContent='Master sign-in';
-  $('alternateLogin').href='../';
+  $('alternateLogin').href='./';
   $('legacyLogin').hidden=true;
   $('workspaceTitle').textContent='Route Builder Demo';
   $('demoNotice').hidden=false;
