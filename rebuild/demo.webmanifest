@@ -1,0 +1,21 @@
+{
+  "display": "standalone",
+  "display_override": [
+    "standalone"
+  ],
+  "scope": "../",
+  "background_color": "#102b3d",
+  "theme_color": "#102b3d",
+  "icons": [
+    {
+      "src": "../route-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "id": "./?demo=1",
+  "name": "Route Builder Demo",
+  "short_name": "Route Demo",
+  "start_url": "./?demo=1"
+}
